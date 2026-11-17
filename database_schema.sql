@@ -3,7 +3,7 @@ CREATE TABLE user (
     id              INT AUTO_INCREMENT
         PRIMARY KEY,
     username        VARCHAR(50)                         NOT NULL,
-    password        VARCHAR(100)                        NOT NULL,
+    password        VARCHAR(255)                        NOT NULL,
     netease_user_id BIGINT                              NULL,
     status          TINYINT(1) DEFAULT 0                NOT NULL,
     deleted         TINYINT(1) DEFAULT 0                NOT NULL,

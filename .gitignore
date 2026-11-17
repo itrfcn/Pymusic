@@ -15,6 +15,9 @@ env/
 *.swp
 *.swo
 *~
+.playwright-cli
+.vacode
+.vscode-server
 
 # 环境变量
 .env

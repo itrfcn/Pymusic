@@ -95,6 +95,9 @@
         }
     }
 
+    // 当前历史页的标准 track 列表（供点击播放时作为完整播放列表）
+    let currentPageHistoryTracks = [];
+
     // 加载播放历史数据
     async function loadPlayHistory(page = 1, pageSize = 10) {
         // 立即尝试获取DOM元素，不使用延迟重试机制
@@ -150,19 +153,22 @@
                 // 清空现有内容
                 historyBody.innerHTML = '';
 
+                // 先把当前页歌曲标准化并缓存：点击播放时作为完整播放列表
+                currentPageHistoryTracks = data.history.map(item => ({
+                    id: item.song_id,
+                    name: item.name || `歌曲ID: ${item.song_id}`,
+                    ar: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
+                    al: { picUrl: item.cover_url || '/static/img/logo.png' },
+                    artists: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
+                    album: { picUrl: item.cover_url || '/static/img/logo.png' }
+                }));
+
                 // 无论是否标记了has_details，都使用统一的处理逻辑
                 const rows = data.history.map((item, index) => {
                     const rank = (page - 1) * pageSize + index + 1;
 
-                    // 构建标准化的songInfo对象，确保与main.js兼容
-                    const songInfo = {
-                        id: item.song_id,
-                        name: item.name || `歌曲ID: ${item.song_id}`,
-                        ar: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
-                        al: { picUrl: item.cover_url || '/static/img/logo.png' },
-                        artists: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
-                        album: { picUrl: item.cover_url || '/static/img/logo.png' }
-                    };
+                    // 使用缓存的标准化songInfo，确保与main.js兼容
+                    const songInfo = currentPageHistoryTracks[index];
 
                     // 创建列表项
                     const itemElement = document.createElement('div');
@@ -358,9 +364,15 @@
         album: songInfo.al || songInfo.album || { picUrl: songInfo.pic || songInfo.picUrl || '/static/img/logo.png' }
     };
 
-    // 使用标准的播放接口
+    // 使用标准的播放接口：把当前历史页歌曲作为完整播放列表，
+    // 播放点击的那首（保证播放列表/自动连播正常），找不到时才退回单曲
     if (typeof window.playTrackFromPlaylist === 'function') {
-        window.playTrackFromPlaylist([track], 0);
+        const idx = currentPageHistoryTracks.findIndex(t => String(t.id) === String(songId));
+        if (idx >= 0) {
+            window.playTrackFromPlaylist(currentPageHistoryTracks, idx);
+        } else {
+            window.playTrackFromPlaylist([track], 0);
+        }
     } else if (typeof window.playTrack === 'function') {
         window.playTrack(0);
     }

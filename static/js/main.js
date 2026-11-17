@@ -142,6 +142,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let isSeeking = false;
     // 标记是否正在调整音量
     let isAdjustingVolume = false;
+    // 默认封面地址
+    const DEFAULT_COVER = '/static/img/logo.png';
+    // 当前封面地址（供全屏歌词背景使用）
+    let currentCoverUrl = DEFAULT_COVER;
+    // 播放模式：list 列表循环 / one 单曲循环 / random 随机播放
+    let playMode = 'list';
 
     // 获取DOM元素
     // 播放/暂停按钮
@@ -158,8 +164,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const songTitleEl = document.querySelector('.song-details h3');
     // 歌手信息
     const songArtistEl = document.querySelector('.song-details p');
-    // 专辑封面图片
-    const albumArtEl = document.querySelector('.song-info img');
+    // 专辑封面图片（播放器底栏）
+    const albumArtEl = document.getElementById('player-cover');
+    // 底栏封面按钮（点击打开全屏歌词）
+    const coverBtn = document.getElementById('cover-btn');
+    // 播放模式按钮
+    const playModeBtn = document.getElementById('play-mode-btn');
     // 下一首按钮
     const nextBtn = document.querySelector('.control-buttons .fa-forward-step').parentElement;
     // 上一首按钮
@@ -183,20 +193,55 @@ document.addEventListener('DOMContentLoaded', () => {
     // 播放列表切换按钮
     const playlistToggleBtn = document.querySelector('.player-options .fa-list').parentElement;
 
-    // 创建歌词面板元素
+    // 创建全屏沉浸式歌词视图
     const lyricsPanel = document.createElement('div');
-    // 设置歌词面板类名和初始状态
-    lyricsPanel.className = 'lyrics-panel hidden';
-    // 设置歌词面板HTML内容
+    lyricsPanel.className = 'lyrics-overlay hidden';
     lyricsPanel.innerHTML = `
-           <div class="lyrics-header">
-               <span>歌词</span>
-               <button class="btn btn-close-lyrics"><i class="fa-solid fa-xmark"></i></button>
-                 </div>
-           <ul class="lyrics-lines"></ul>
-       `;
-    // 将歌词面板添加到主视图中
-    document.querySelector('.main-view').appendChild(lyricsPanel);
+        <div class="lyrics-bg"></div>
+        <div class="lyrics-top-actions">
+            <button class="btn btn-lyrics-playlist" title="播放列表"><i class="fa-solid fa-list"></i></button>
+            <button class="btn btn-close-lyrics" title="收起歌词"><i class="fa-solid fa-chevron-down"></i></button>
+        </div>
+        <div class="lyrics-overlay-inner">
+            <div class="lyrics-left">
+                <div class="disc">
+                    <img class="disc-img" src="/static/img/logo.png" alt="封面">
+                </div>
+                <h2 class="lyrics-song-title">暂未选中歌曲</h2>
+                <p class="lyrics-song-artist">请选择歌曲</p>
+            </div>
+            <div class="lyrics-right">
+                <ul class="lyrics-lines"></ul>
+                <div class="lyrics-empty hidden">
+                    <i class="fa-solid fa-music"></i>
+                    <p>这首歌还没有歌词</p>
+                </div>
+            </div>
+        </div>
+        <button class="btn lyrics-recenter hidden" title="回到当前歌词"><i class="fa-solid fa-location-crosshairs"></i><span>回到当前歌词</span></button>
+        <div class="lyrics-player-bar">
+            <div class="lpb-buttons">
+                <button class="btn lpb-mode" title="列表循环" type="button"><i class="fa-solid fa-repeat"></i></button>
+                <button class="btn lpb-prev" title="上一首" type="button"><i class="fa-solid fa-backward-step"></i></button>
+                <button class="btn lpb-play" title="播放/暂停" type="button"><i class="fa-solid fa-play"></i></button>
+                <button class="btn lpb-next" title="下一首" type="button"><i class="fa-solid fa-forward-step"></i></button>
+            </div>
+            <div class="lpb-progress">
+                <span class="lpb-time lpb-cur">0:00</span>
+                <div class="lpb-track"><div class="lpb-fill"></div></div>
+                <span class="lpb-time lpb-dur">0:00</span>
+            </div>
+        </div>
+    `;
+    // 挂到 body 上，避免受 main-view 布局影响
+    document.body.appendChild(lyricsPanel);
+
+    // 应用封面：同步底栏封面、全屏歌词唱片与模糊背景
+    function applyCover(url) {
+        albumArtEl.src = url;
+        lyricsPanel.querySelector('.disc-img').src = url;
+        lyricsPanel.querySelector('.lyrics-bg').style.backgroundImage = `url("${url}")`;
+    }
 
     // 创建播放列表面板元素
     const playlistPanel = document.createElement('div');
@@ -205,13 +250,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // 设置播放列表面板HTML内容
     playlistPanel.innerHTML = `
            <div class="playlist-header">
-               <span>当前播放列表</span>
-               <button class="btn btn-close-playlist"><i class="fa-solid fa-xmark"></i></button>
+               <span class="playlist-title"><i class="fa-solid fa-list-ul"></i><em>当前播放列表</em></span>
+               <button class="btn btn-close-playlist" title="关闭"><i class="fa-solid fa-xmark"></i></button>
            </div>
            <ul class="playlist-lines"></ul>
        `;
-    // 将播放列表面板添加到主视图中
-    document.querySelector('.main-view').appendChild(playlistPanel);
+    // 挂到 body 上，避免受 .main-view 层叠上下文影响（移动端 .main-view 有 z-index）
+    document.body.appendChild(playlistPanel);
 
     // 导航到歌单详情（避免与playlist_detail.html中的loadPlaylistDetail冲突）
     function navigateToPlaylistDetail(playlistId) {
@@ -436,27 +481,50 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderLyrics() {
         // 获取歌词行容器
         const ul = lyricsPanel.querySelector('.lyrics-lines');
+        // 空态提示元素
+        const emptyEl = lyricsPanel.querySelector('.lyrics-empty');
         // 清空现有内容
         ul.innerHTML = '';
+        // 重置歌词滚动位移与激活行索引缓存
+        lyricsBaseOffset = 0;
+        lyricsUserOffset = 0;
+        ul.style.transform = 'translateY(0)';
+        lyricsPanel.querySelector('.lyrics-recenter').classList.add('hidden');
+        lastLyricsIndex = -1;
         // 配对歌词和翻译歌词
         const paired = pairLyricsByTime(lyrics, tlyrics);
+        // 无歌词时显示空态
+        if (!paired.length) {
+            emptyEl.classList.remove('hidden');
+            return;
+        }
+        emptyEl.classList.add('hidden');
         // 遍配对结果渲染每一行
         paired.forEach(({ lrc, tlyric }) => {
             // 创建歌词行元素
             const li = document.createElement('li');
             // 设置类名
             li.className = 'lyrics-line';
-            // 设置HTML内容
+            // 设置HTML内容（文本经转义，防XSS）
             li.innerHTML = `
-                <div class="lrc">${lrc ? lrc.text : ''}</div>
-                <div class="tlyric">${tlyric ? tlyric.text : ''}</div>
+                <div class="lrc">${window.escapeHtml(lrc ? lrc.text : '')}</div>
+                <div class="tlyric">${window.escapeHtml(tlyric ? tlyric.text : '')}</div>
             `;
             // 添加到容器中
             ul.appendChild(li);
         });
     }
 
-    // 更新歌词高亮显示
+    // 更新歌词高亮显示（仅在激活行变化时滚动，避免高频抖动）
+    let lastLyricsIndex = -1;
+    // 歌词滚动：自动跟随基准位移 + 用户滚轮偏移
+    let lyricsBaseOffset = 0;
+    let lyricsUserOffset = 0;
+    // 应用当前滚动位移
+    function applyLyricsScroll() {
+        const ul = lyricsPanel.querySelector('.lyrics-lines');
+        ul.style.transform = `translateY(${-(lyricsBaseOffset + lyricsUserOffset)}px)`;
+    }
     function updateLyricsHighlight(currentTime) {
         // 获取歌词行容器
         const ul = lyricsPanel.querySelector('.lyrics-lines');
@@ -472,21 +540,27 @@ document.addEventListener('DOMContentLoaded', () => {
                 break;
             }
         }
+        // 激活行未变化且未处于手动浏览状态时跳过重复渲染
+        if (activeIndex === lastLyricsIndex && lyricsUserOffset === 0) return;
+        lastLyricsIndex = activeIndex;
         // 更新所有歌词行的激活状态
         [...ul.children].forEach((li, idx) => {
-            if (idx === activeIndex) {
-                li.classList.add('active');
-            } else {
-                li.classList.remove('active');
-            }
+            li.classList.toggle('active', idx === activeIndex);
         });
-        // 自动滚动以保持激活行居中
-        if (activeIndex >= 0) {
-            const activeEl = ul.children[activeIndex];
-            const panelHeight = lyricsPanel.clientHeight;
-            const offsetTop = activeEl.offsetTop - panelHeight / 2 + activeEl.clientHeight / 2;
-            lyricsPanel.scrollTo({ top: offsetTop, behavior: 'smooth' });
+        // 自动滚动以保持激活行居中（用户手动浏览时冻结基准，仅高亮不移动视口）
+        if (lyricsUserOffset === 0) {
+            if (activeIndex >= 0) {
+                const activeEl = ul.children[activeIndex];
+                const viewport = ul.parentElement; // .lyrics-right
+                const target = activeEl.offsetTop - viewport.clientHeight / 2 + activeEl.clientHeight / 2;
+                lyricsBaseOffset = Math.max(target, 0);
+            } else {
+                lyricsBaseOffset = 0;
+            }
         }
+        applyLyricsScroll();
+        // 手动浏览时显示"回到当前歌词"按钮
+        lyricsPanel.querySelector('.lyrics-recenter').classList.toggle('hidden', lyricsUserOffset === 0);
     }
 
     // --- Player Logic ---
@@ -592,23 +666,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     // 更新歌曲标题
                     songTitleEl.textContent = track.name;
                     // 更新歌手信息
-                    songArtistEl.textContent = (track.artists || []).map(a => a.name).join(' / ');
+                    const artistText = (track.artists || []).map(a => a.name).join(' / ');
+                    songArtistEl.textContent = artistText;
 
                     // 获取歌曲封面
                     fetch(`/music/song/cover/${track.id}`)
                         .then(res => res.json())
                         .then(coverData => {
                             // 如果获取封面成功
-                            if (coverData.code === 200) {
-                                albumArtEl.src = coverData.data.picUrl;
+                            if (coverData.code === 200 && coverData.data && coverData.data.picUrl) {
+                                currentCoverUrl = coverData.data.picUrl;
                             } else {
                                 // 使用默认封面
-                                albumArtEl.src = 'https://picsum.photos/56/56?random=1';
+                                currentCoverUrl = DEFAULT_COVER;
                             }
+                            applyCover(currentCoverUrl);
                         })
                         .catch(() => {
                             // 出错时使用默认封面
-                            albumArtEl.src = 'https://picsum.photos/56/56?random=1';
+                            currentCoverUrl = DEFAULT_COVER;
+                            applyCover(DEFAULT_COVER);
                         });
 
                     // 获取歌曲歌词
@@ -620,14 +697,13 @@ document.addEventListener('DOMContentLoaded', () => {
                                 // 解析歌词和翻译歌词
                                 lyrics = parseLRC(ld.data.lrc);
                                 tlyrics = parseLRC(ld.data.tlyric);
-                                // 渲染歌词
-                                renderLyrics();
                             } else {
                                 // 清空歌词
                                 lyrics = [];
                                 tlyrics = [];
-                                renderLyrics();
                             }
+                            // 渲染歌词
+                            renderLyrics();
                         })
                         .catch(() => {
                             // 出错时清空歌词
@@ -635,6 +711,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             tlyrics = [];
                             renderLyrics();
                         });
+                    // 同步全屏歌词视图的歌曲信息
+                    lyricsPanel.querySelector('.lyrics-song-title').textContent = track.name;
+                    lyricsPanel.querySelector('.lyrics-song-artist').textContent = artistText || '未知歌手';
                     // 播放音频
                     audio.play();
                     // 更新播放按钮图标
@@ -643,7 +722,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateNowPlayingIndicator(track.id);
                 } else {
                     // 获取URL失败时播放下一首
-    
+
                     nextTrack();
                 }
             })
@@ -673,16 +752,60 @@ document.addEventListener('DOMContentLoaded', () => {
     // 暴露到全局，供其他模块调用
     window.playTrack = debouncedPlayTrack;
 
+    // 根据播放模式计算下一个播放索引
+    // step: 1 下一首 / -1 上一首
+    function nextIndexByMode(step) {
+        const len = window.currentPlaylist.length;
+        if (!len) return 0;
+        if (playMode === 'random' && len > 1) {
+            // 随机模式：避免与当前歌曲重复
+            let idx = currentTrackIndex;
+            while (idx === currentTrackIndex) {
+                idx = Math.floor(Math.random() * len);
+            }
+            return idx;
+        }
+        return (currentTrackIndex + step + len) % len;
+    }
+
     // 播放下一首
     function nextTrack() {
-        // 直接调用原始函数
-        playTrack((currentTrackIndex + 1) % window.currentPlaylist.length);
+        // 单曲循环模式下重新播放当前歌曲
+        const idx = playMode === 'one' ? currentTrackIndex : nextIndexByMode(1);
+        playTrack(idx);
     }
 
     // 播放上一首
     function prevTrack() {
-        // 直接调用原始函数
-        playTrack((currentTrackIndex - 1 + window.currentPlaylist.length) % window.currentPlaylist.length);
+        const idx = playMode === 'one' ? currentTrackIndex : nextIndexByMode(-1);
+        playTrack(idx);
+    }
+
+    // 播放模式图标与提示文案
+    const PLAY_MODE_META = {
+        list: { icon: 'fa-repeat', title: '列表循环', label: '列表循环' },
+        one: { icon: 'fa-rotate-right', title: '单曲循环', label: '单曲循环' },
+        random: { icon: 'fa-shuffle', title: '随机播放', label: '随机播放' }
+    };
+
+    // 切换播放模式（列表循环 → 单曲循环 → 随机播放）
+    function cyclePlayMode() {
+        const order = ['list', 'one', 'random'];
+        playMode = order[(order.indexOf(playMode) + 1) % order.length];
+        const meta = PLAY_MODE_META[playMode];
+        // 同步底栏与歌词页的模式按钮
+        playModeBtn.innerHTML = `<i class="fa-solid ${meta.icon}"></i>`;
+        playModeBtn.title = meta.title;
+        playModeBtn.classList.toggle('mode-active', playMode !== 'list');
+        const lpbModeBtn = lyricsPanel.querySelector('.lpb-mode');
+        if (lpbModeBtn) {
+            lpbModeBtn.innerHTML = `<i class="fa-solid ${meta.icon}"></i>`;
+            lpbModeBtn.title = meta.title;
+            lpbModeBtn.classList.toggle('mode-active', playMode !== 'list');
+        }
+        if (typeof window.showToast === 'function') {
+            window.showToast(meta.label);
+        }
     }
 
     // 恢复播放
@@ -722,6 +845,13 @@ document.addEventListener('DOMContentLoaded', () => {
             // 更新时间显示
             currentTimeEl.textContent = formatTime(currentTime);
             durationEl.textContent = formatTime(duration);
+            // 同步歌词页底部控制条的进度与时间
+            const lpbFill = lyricsPanel.querySelector('.lpb-fill');
+            if (lpbFill) {
+                lpbFill.style.width = `${progressPercent}%`;
+                lyricsPanel.querySelector('.lpb-cur').textContent = formatTime(currentTime);
+                lyricsPanel.querySelector('.lpb-dur').textContent = formatTime(duration);
+            }
             // 如果歌词可见则更新歌词高亮
             if (lyricsVisible) {
                 updateLyricsHighlight(currentTime);
@@ -965,25 +1095,123 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // 歌词切换（歌词面板显示/隐藏）
-    lyricsToggleBtn.addEventListener('click', () => {
-        lyricsVisible = !lyricsVisible;
+    // 打开/关闭全屏歌词视图
+    function toggleLyricsOverlay(force) {
+        lyricsVisible = typeof force === 'boolean' ? force : !lyricsVisible;
         lyricsPanel.classList.toggle('hidden', !lyricsVisible);
-    });
-    // 关闭歌词面板按钮事件
-    lyricsPanel.querySelector('.btn-close-lyrics').addEventListener('click', () => {
-        lyricsVisible = false;
-        lyricsPanel.classList.add('hidden');
+        // 供样式判断：歌词页打开时播放列表面板需上移避让底部控制条
+        document.body.classList.toggle('lyrics-open', lyricsVisible);
+        if (lyricsVisible) {
+            // 打开时回到当前歌词位置并立即对齐进度
+            lyricsUserOffset = 0;
+            lyricsPanel.querySelector('.lyrics-recenter').classList.add('hidden');
+            updateLyricsHighlight(audio.currentTime || 0);
+        }
+    }
+
+    // --- 歌词页：滚轮浏览歌词 ---
+    const lyricsViewport = lyricsPanel.querySelector('.lyrics-right');
+    const lyricsRecenterBtn = lyricsPanel.querySelector('.lyrics-recenter');
+    lyricsViewport.addEventListener('wheel', (e) => {
+        const ul = lyricsPanel.querySelector('.lyrics-lines');
+        if (!ul.children.length) return;
+        e.preventDefault();
+        // 上滑（负偏移）可回看之前的歌词，最深到歌词开头；下滑不超过歌词结尾
+        const minOffset = -lyricsBaseOffset;
+        const maxOffset = Math.max(0, ul.scrollHeight - lyricsViewport.clientHeight - lyricsBaseOffset);
+        lyricsUserOffset = Math.min(Math.max(lyricsUserOffset + e.deltaY, minOffset), maxOffset);
+        applyLyricsScroll();
+        lyricsRecenterBtn.classList.toggle('hidden', lyricsUserOffset === 0);
+    }, { passive: false });
+    // 回到当前歌词
+    lyricsRecenterBtn.addEventListener('click', () => {
+        lyricsUserOffset = 0;
+        lyricsRecenterBtn.classList.add('hidden');
+        // 强制重算基准位移并回到激活行
+        lastLyricsIndex = -1;
+        updateLyricsHighlight(audio.currentTime || 0);
     });
 
-    // 播放列表面板切换
-    playlistToggleBtn.addEventListener('click', () => {
+    // --- 歌词页：底部播放控制条 ---
+    lyricsPanel.querySelector('.lpb-prev').addEventListener('click', prevTrack);
+    lyricsPanel.querySelector('.lpb-next').addEventListener('click', nextTrack);
+    lyricsPanel.querySelector('.lpb-play').addEventListener('click', togglePlayPause);
+    lyricsPanel.querySelector('.lpb-mode').addEventListener('click', cyclePlayMode);
+
+    // 歌词页进度条点击/拖动跳转
+    const lpbTrack = lyricsPanel.querySelector('.lpb-track');
+    let lpbDragging = false;
+    function seekFromLpb(e) {
+        if (!audio.duration) return;
+        const rect = lpbTrack.getBoundingClientRect();
+        const pos = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+        audio.currentTime = pos * audio.duration;
+    }
+    lpbTrack.addEventListener('click', seekFromLpb);
+    lpbTrack.addEventListener('mousedown', () => { lpbDragging = true; });
+    document.addEventListener('mousemove', (e) => { if (lpbDragging) seekFromLpb(e); });
+    document.addEventListener('mouseup', () => { lpbDragging = false; });
+
+    // 音频播放/暂停事件：同步播放状态（旋转唱片、音浪指示）与歌词页播放按钮
+    audio.addEventListener('play', () => {
+        document.body.classList.add('playing');
+        lyricsPanel.querySelector('.lpb-play').innerHTML = '<i class="fa-solid fa-pause"></i>';
+    });
+    audio.addEventListener('pause', () => {
+        document.body.classList.remove('playing');
+        lyricsPanel.querySelector('.lpb-play').innerHTML = '<i class="fa-solid fa-play"></i>';
+    });
+    audio.addEventListener('emptied', () => document.body.classList.remove('playing'));
+
+    // 歌词切换按钮
+    lyricsToggleBtn.addEventListener('click', () => toggleLyricsOverlay());
+    // 底栏封面点击同样打开歌词
+    coverBtn.addEventListener('click', () => toggleLyricsOverlay(true));
+    // 关闭歌词视图按钮（统一走 toggleLyricsOverlay，同步 body.lyrics-open 状态）
+    lyricsPanel.querySelector('.btn-close-lyrics').addEventListener('click', () => toggleLyricsOverlay(false));
+    // 点击背景空白区域收起
+    lyricsPanel.addEventListener('click', (e) => {
+        if (e.target === lyricsPanel || e.target.classList.contains('lyrics-bg')) {
+            toggleLyricsOverlay(false);
+        }
+    });
+    // ESC 收起歌词视图
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && lyricsVisible) toggleLyricsOverlay(false);
+    });
+
+    // 点击歌词行跳转播放进度
+    lyricsPanel.querySelector('.lyrics-lines').addEventListener('click', (e) => {
+        const li = e.target.closest('.lyrics-line');
+        if (!li) return;
+        const idx = [...li.parentElement.children].indexOf(li);
+        const line = lyrics[idx];
+        if (!line || line.time == null) return;
+        // 跳转进度并立即对齐高亮
+        audio.currentTime = line.time;
+        lastLyricsIndex = -1;
+        updateLyricsHighlight(line.time);
+    });
+
+    // 播放模式切换按钮
+    playModeBtn.addEventListener('click', cyclePlayMode);
+
+    // 音频播放/暂停事件：同步播放状态（旋转唱片、音浪指示）
+    audio.addEventListener('play', () => document.body.classList.add('playing'));
+    audio.addEventListener('pause', () => document.body.classList.remove('playing'));
+    audio.addEventListener('emptied', () => document.body.classList.remove('playing'));
+
+    // 播放列表面板开关（底栏按钮与歌词页按钮共用）
+    function togglePlaylistPanel() {
         const hidden = playlistPanel.classList.contains('hidden');
         if (hidden) {
             renderPlaylistSidePanel();
         }
         playlistPanel.classList.toggle('hidden');
-    });
+    }
+    playlistToggleBtn.addEventListener('click', togglePlaylistPanel);
+    // 歌词页右上角的播放列表按钮
+    lyricsPanel.querySelector('.btn-lyrics-playlist').addEventListener('click', togglePlaylistPanel);
     // 关闭播放列表面板按钮事件
     playlistPanel.querySelector('.btn-close-playlist').addEventListener('click', () => {
         playlistPanel.classList.add('hidden');
@@ -992,14 +1220,29 @@ document.addEventListener('DOMContentLoaded', () => {
     // 渲染侧边栏播放列表面板
     function renderPlaylistSidePanel() {
         const ul = playlistPanel.querySelector('.playlist-lines');
+        // 更新标题文本（带歌曲数量，图标保持在左侧）
+        const titleEl = playlistPanel.querySelector('.playlist-title em');
+        const count = window.currentPlaylist.length;
+        if (titleEl) {
+            titleEl.textContent = count ? `当前播放列表 · ${count} 首` : '当前播放列表';
+        }
         ul.innerHTML = '';
         window.currentPlaylist.forEach((track, index) => {
             const li = document.createElement('li');
             li.className = 'playlist-line';
+            // 封面地址：优先 album.picUrl，兼容 pic/cover 字段
+            const coverUrl = (track.album && track.album.picUrl) || track.picUrl || track.cover || '';
+            const coverHtml = coverUrl
+                ? `<img class="cover" src="${window.escapeHtml(coverUrl)}" alt="" loading="lazy">`
+                : `<span class="cover cover-placeholder"><i class="fa-solid fa-music"></i></span>`;
             li.innerHTML = `
                 <span class="idx">${index + 1}</span>
-                <span class="name">${window.escapeHtml(track.name)}</span>
-                <span class="artist">${(track.artists || []).map(a => a.name).join(' / ')}</span>
+                ${coverHtml}
+                <span class="meta">
+                    <span class="name">${window.escapeHtml(track.name)}</span>
+                    <span class="artist">${window.escapeHtml((track.artists || []).map(a => a.name).join(' / '))}</span>
+                </span>
+                <i class="fa-solid fa-volume-high indicator"></i>
             `;
             // 如果是当前播放歌曲则添加playing类
             if (index === currentTrackIndex) li.classList.add('playing');
@@ -1193,4 +1436,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Initialization ---
     // 添加播放器动画
     addPlayerAnimations();
+    // 初始渲染一次歌词区，让全屏歌词在未播放时也显示空态
+    renderLyrics();
 });

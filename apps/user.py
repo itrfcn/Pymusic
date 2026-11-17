@@ -5,6 +5,19 @@ from apps.tool.security import (hash_password, verify_password, is_login_locked,
 from functools import wraps
 from apps.music import get_songs_detail
 import re
+import datetime as _dt
+
+
+def _format_play_time(value):
+    """
+    格式化播放时间为本地时间字符串（YYYY-MM-DD HH:MM:SS）。
+    Flask 默认把 naive datetime 序列化为 RFC1123 并贴上 GMT 标签，
+    前端 new Date(...) 会按 UTC 解析，导致时间偏移、相对时间显示错误
+    （如全部显示"刚刚"）。这里显式输出无时区歧义的字符串。
+    """
+    if isinstance(value, _dt.datetime):
+        return value.strftime('%Y-%m-%d %H:%M:%S')
+    return value
 
 
 # 登录验证装饰器
@@ -840,7 +853,7 @@ def get_play_history():
                             # 丰富历史记录数据
                             enriched_record = {
                                 'song_id': song_id,
-                                'play_time': record['play_time'],
+                                'play_time': _format_play_time(record['play_time']),
                                 'name': song.get('name', '未知歌曲'),
                                 'artist': '/'.join([ar.get('name', '') for ar in song.get('ar', []) if ar.get('name')]),
                                 'cover_url': song.get('al', {}).get('picUrl', ''),
@@ -851,7 +864,7 @@ def get_play_history():
                             # 获取失败，使用基本信息
                             enriched_history.append({
                                 'song_id': song_id,
-                                'play_time': record['play_time'],
+                                'play_time': _format_play_time(record['play_time']),
                                 'name': f'歌曲ID: {song_id}',
                                 'artist': '未知歌手',
                                 'cover_url': '',
@@ -862,7 +875,7 @@ def get_play_history():
                         # 失败时仍然添加基本信息
                         enriched_history.append({
                             'song_id': song_id,
-                            'play_time': record['play_time'],
+                            'play_time': _format_play_time(record['play_time']),
                             'name': f'歌曲ID: {song_id}',
                             'artist': '未知歌手',
                             'cover_url': '',
@@ -870,8 +883,11 @@ def get_play_history():
                         })
             except Exception as e:
                 current_app.logger.error(f"批量获取歌曲详情失败: {str(e)}")
-                # 如果批量获取失败，返回原始数据
-                enriched_history = unique_history
+                # 如果批量获取失败，返回原始数据（同样格式化时间）
+                enriched_history = [
+                    {**record, 'play_time': _format_play_time(record['play_time'])}
+                    for record in unique_history
+                ]
             
             # 计算总页数
             total_pages = (total + page_size - 1) // page_size

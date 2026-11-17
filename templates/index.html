@@ -6,7 +6,7 @@
     <title>音悦台 - 发现好音乐</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
-    <icon rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon" sizes="32x32">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon" sizes="32x32">
 </head>
 <body>
 
@@ -93,7 +93,10 @@
             <!-- 歌曲信息区域在左侧 -->
             <div class="player-row">
                 <div class="song-info">
-                    <img src="/static/img/logo.png" alt="歌曲封面">
+                    <button class="cover-btn" id="cover-btn" title="查看歌词" type="button">
+                        <img src="/static/img/logo.png" alt="歌曲封面" id="player-cover">
+                        <i class="cover-hint" aria-hidden="true"><span class="lyric-glyph">词</span></i>
+                    </button>
                     <div class="song-details">
                         <h3>暂未选中歌曲</h3>
                         <p>请选择歌曲</p>
@@ -104,9 +107,9 @@
             <!-- 播放控制区域在中间 -->
             <div class="player-controls">
                 <div class="control-buttons">
-                    <button class="btn"><i class="fa-solid fa-backward-step"></i></button>
-                    <button class="btn play-pause-btn"><i class="fa-solid fa-play"></i></button>
-                    <button class="btn"><i class="fa-solid fa-forward-step"></i></button>
+                    <button class="btn" title="上一首" type="button"><i class="fa-solid fa-backward-step"></i></button>
+                    <button class="btn play-pause-btn" title="播放/暂停" type="button"><i class="fa-solid fa-play"></i></button>
+                    <button class="btn" title="下一首" type="button"><i class="fa-solid fa-forward-step"></i></button>
                 </div>
                 <div class="progress-bar">
                     <span class="time">0:00</span>
@@ -119,15 +122,16 @@
             
             <!-- 播放器选项区域在右侧 -->
             <div class="player-options">
-                <button class="btn btn-lyrics-toggle"><i class="fa-solid fa-microphone-lines"></i></button>
-                <button class="btn btn-add-to-playlist" id="add-to-playlist-btn"><i class="fa-solid fa-heart"></i></button>
+                <button class="btn btn-play-mode" id="play-mode-btn" title="列表循环" type="button"><i class="fa-solid fa-repeat"></i></button>
+                <button class="btn btn-lyrics-toggle" title="歌词" type="button"><span class="lyric-glyph">词</span></button>
+                <button class="btn btn-add-to-playlist" id="add-to-playlist-btn" title="收藏到歌单" type="button"><i class="fa-solid fa-heart"></i></button>
                 <div class="volume-control">
-                    <button class="btn"><i class="fa-solid fa-volume-high"></i></button>
+                    <button class="btn" type="button"><i class="fa-solid fa-volume-high"></i></button>
                     <div class="volume-slider-container">
                         <div class="volume-slider"></div>
                     </div>
                 </div>
-                <button class="btn"><i class="fa-solid fa-list"></i></button>
+                <button class="btn" title="播放列表" type="button"><i class="fa-solid fa-list"></i></button>
             </div>
         </footer>
     </div>

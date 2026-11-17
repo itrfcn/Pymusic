@@ -1,8 +1,8 @@
 from flask import Blueprint, request, jsonify, current_app, session, render_template
-from werkzeug.security import check_password_hash
 from functools import wraps
 from apps.tool.Mysql import Mysql
-import hashlib
+from apps.tool.security import hash_password, verify_password
+from apps.tool.auth_decorators import admin_required
 
 # 创建admin蓝图
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -14,32 +14,6 @@ def admin_index():
     渲染管理页面
     """
     return render_template('admin/index.html')
-
-# 管理员权限装饰器
-def admin_required(func):
-    @wraps(func)
-    def decorated_function(*args, **kwargs):
-        # 检查是否登录
-        if 'user_id' not in session:
-            return jsonify({
-                'code': 401,
-                'msg': '请先登录',
-                'data': None
-            }), 401
-            
-        # 检查是否为管理员
-        user_id = session.get('user_id')
-        with Mysql() as mysql:
-            user = mysql.sql(f"SELECT is_admin FROM user WHERE id = {user_id} AND deleted = 0")
-            if not user or not user[0]['is_admin']:
-                return jsonify({
-                    'code': 403,
-                    'msg': '没有管理员权限',
-                    'data': None
-                }), 403
-                
-        return func(*args, **kwargs)
-    return decorated_function
 
 
 # 管理员登录接口
@@ -64,7 +38,7 @@ def admin_login():
             
         # 查询用户信息
         with Mysql() as mysql:
-            user = mysql.sql(f"SELECT id, username, password, status, is_admin FROM user WHERE username='{username}' AND deleted = 0")
+            user = mysql.sql("SELECT id, username, password, status, is_admin FROM user WHERE username=%s AND deleted = 0", [username])
             
             # 用户不存在或密码错误
             if not user:
@@ -80,10 +54,13 @@ def admin_login():
             if not user['is_admin']:
                 return jsonify({'code': 403, 'msg': '没有管理员权限', 'data': None}), 403
                 
-            # 验证密码
-            hashed_password = hashlib.sha256(password.encode()).hexdigest()
-            if user['password'] != hashed_password:
+            # 验证密码（兼容存量 SHA-256，命中后自动升级为 scrypt）
+            ok, upgraded_hash = verify_password(user['password'], password)
+            if not ok:
                 return jsonify({'message': '用户名或密码错误'}), 401
+
+            if upgraded_hash:
+                mysql.sql("UPDATE user SET password=%s WHERE id=%s", [upgraded_hash, user['id']])
                 
             # 设置session
             session['user_id'] = user['id']
@@ -258,10 +235,10 @@ def update_admin_profile():
                     }), 400
                     
                 # 对密码进行哈希处理
-                hashed_password = hashlib.sha256(password.encode()).hexdigest()
+                hashed_password = hash_password(password)
                 update_fields.append("password = %s")
                 update_values.append(hashed_password)
-            
+
             if update_fields:
                 # 添加更新时间
                 update_fields.append("update_time = CURRENT_TIMESTAMP")
@@ -549,7 +526,7 @@ def add_user():
             }), 400
             
             # 加密密码
-            hashed_password = hashlib.sha256(password.encode()).hexdigest()
+            hashed_password = hash_password(password)
             
             # 添加用户
             mysql.sql(
@@ -616,8 +593,8 @@ def delete_user(target_user_id):
                     }), 403
             
             # 逻辑删除用户
-            delete_sql = f"UPDATE user SET deleted = 1 WHERE id = {target_user_id}"
-            result = mysql.sql(delete_sql)
+            delete_sql = "UPDATE user SET deleted = 1 WHERE id = %s"
+            result = mysql.sql(delete_sql, [target_user_id])
             
             # 检查删除用户是否成功
             if not (isinstance(result, tuple) and result[0] is not None and result[0] > 0):
@@ -628,8 +605,8 @@ def delete_user(target_user_id):
                 }), 500
             
             # 删除用户的所有歌单
-            delete_playlists_sql = f"UPDATE playlist SET deleted = 1 WHERE user_id = {target_user_id}"
-            mysql.sql(delete_playlists_sql)
+            delete_playlists_sql = "UPDATE playlist SET deleted = 1 WHERE user_id = %s"
+            mysql.sql(delete_playlists_sql, [target_user_id])
             
             return jsonify({
                 'code': 200,
@@ -744,7 +721,7 @@ def update_single_user(user_id):
                             'data': None
                         }), 400
                         # 对密码进行哈希处理
-                        hashed_password = hashlib.sha256(value.strip().encode()).hexdigest()
+                        hashed_password = hash_password(value.strip())
                         update_fields.append(f"{field} = %s")
                         update_values.append(hashed_password)
                     # 处理netease_user_id字段
@@ -810,15 +787,20 @@ def ban_user(target_user_id):
             
         with Mysql() as mysql:
             # 检查用户是否存在
-            select_sql = f"SELECT id FROM user WHERE id = {target_user_id} AND deleted = 0"
-            user = mysql.sql(select_sql)
+            select_sql = "SELECT id FROM user WHERE id = %s AND deleted = 0"
+            user = mysql.sql(select_sql, [target_user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
-            
-            # 封禁用户
-            ban_sql = f"UPDATE user SET status = 0 WHERE id = {target_user_id}"
-            result = mysql.sql(ban_sql)
-            
+
+            # 封禁用户（status: 0=正常, 1=封禁）
+            ban_sql = "UPDATE user SET status = 1 WHERE id = %s"
+            result = mysql.sql(ban_sql, [target_user_id])
+
+            # 检查封禁是否成功
+            if not (isinstance(result, tuple) and result[0] is not None and result[0] > 0):
+                return jsonify({'code': 500, 'msg': '封禁用户失败', 'data': None}), 500
+
+            current_app.logger.info(f"管理员封禁用户成功: user_id={target_user_id}")
             return jsonify({
                 'code': 200,
                 'msg': '封禁用户成功',
@@ -839,14 +821,14 @@ def unban_user(target_user_id):
     try:
         with Mysql() as mysql:
             # 检查用户是否存在
-            select_sql = f"SELECT id FROM user WHERE id = {target_user_id} AND deleted = 0"
-            user = mysql.sql(select_sql)
+            select_sql = "SELECT id FROM user WHERE id = %s AND deleted = 0"
+            user = mysql.sql(select_sql, [target_user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
             
-            # 解放用户
-            unban_sql = f"UPDATE user SET status = 1 WHERE id = {target_user_id}"
-            result = mysql.sql(unban_sql)
+            # 解放用户（status: 0=正常）
+            unban_sql = "UPDATE user SET status = 0 WHERE id = %s"
+            result = mysql.sql(unban_sql, [target_user_id])
             
             # 检查解放用户是否成功
             if not (isinstance(result, tuple) and result[0] is not None and result[0] > 0):
@@ -887,14 +869,14 @@ def set_user_admin(target_user_id):
         
         with Mysql() as mysql:
             # 检查用户是否存在
-            select_sql = f"SELECT id FROM user WHERE id = {target_user_id} AND deleted = 0"
-            user = mysql.sql(select_sql)
+            select_sql = "SELECT id FROM user WHERE id = %s AND deleted = 0"
+            user = mysql.sql(select_sql, [target_user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
             
             # 设置为管理员
-            set_admin_sql = f"UPDATE user SET is_admin = 1 WHERE id = {target_user_id}"
-            result = mysql.sql(set_admin_sql)
+            set_admin_sql = "UPDATE user SET is_admin = 1 WHERE id = %s"
+            result = mysql.sql(set_admin_sql, [target_user_id])
             
             # 检查设置管理员是否成功
             if not (isinstance(result, tuple) and result[0] is not None and result[0] > 0):
@@ -1080,7 +1062,7 @@ def get_user_playlists(user_id):
     try:
         with Mysql() as mysql:
             # 检查用户是否存在
-            user = mysql.sql(f"SELECT id, username FROM user WHERE id = {user_id} AND deleted = 0")
+            user = mysql.sql("SELECT id, username FROM user WHERE id = %s AND deleted = 0", [user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
             

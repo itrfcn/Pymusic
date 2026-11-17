@@ -5,8 +5,8 @@ import json
 from collections import Counter, defaultdict
 from flask import Blueprint, jsonify, request, current_app
 from apps.tool.Mysql import Mysql
-# 导入管理员权限验证装饰器
-from apps.admin import admin_required
+# 导入管理员权限验证装饰器（公共层，避免蓝图横向依赖）
+from apps.tool.auth_decorators import admin_required
 from config import current_config
 
 # 创建蓝图对象

@@ -1,6 +1,7 @@
 from flask import Blueprint, request, redirect, url_for, session, jsonify, current_app, render_template
 from apps.tool.Mysql import Mysql
-import hashlib
+from apps.tool.security import (hash_password, verify_password, is_login_locked,
+                                record_login_failure, clear_login_failures)
 from functools import wraps
 from apps.music import get_songs_detail
 import re
@@ -69,46 +70,53 @@ def login():
         current_app.logger.info(f"登录验证失败 - 错误信息: {error}")
         return jsonify({'message': error}), 400
 
-    # 密码加密处理
-    hashed_password = hashlib.sha256(password.encode()).hexdigest()
+    # 登录失败限速检查
+    locked = is_login_locked(username)
+    if locked > 0:
+        current_app.logger.warning(f"登录被限速 - 用户名: {username}, 剩余{locked}秒")
+        return jsonify({'message': '失败次数过多，请稍后再试'}), 429
+
     try:
         with Mysql() as mysql:
-            # 先查询用户是否存在（不考虑密码，只检查用户名和未删除状态）
-            user_exists = mysql.sql(
-                "SELECT id, username, status FROM user WHERE username=%s AND deleted=0",
+            # 一次查询取出用户与密码哈希
+            user_rows = mysql.sql(
+                "SELECT id, username, status, password, netease_user_id, is_admin FROM user WHERE username=%s AND deleted=0",
                 [username]
             )
-            
-            # 检查用户是否存在
-            if not isinstance(user_exists, list) or len(user_exists) == 0:
-                current_app.logger.warning(f"用户登录失败 - 用户不存在: {username}")
-                return jsonify({'message': '用户不存在'}), 401
-            
+
+            if not isinstance(user_rows, list) or len(user_rows) == 0:
+                current_app.logger.warning(f"用户登录失败 - 用户名或密码错误: {username}")
+                record_login_failure(username)
+                return jsonify({'message': '用户名或密码错误'}), 401
+
+            user = user_rows[0]
+
+            # 校验密码（兼容存量 SHA-256，命中后自动升级为 scrypt）
+            ok, upgraded_hash = verify_password(user.get('password'), password)
+            if not ok:
+                current_app.logger.warning(f"用户登录失败 - 用户名或密码错误: {username}")
+                record_login_failure(username)
+                return jsonify({'message': '用户名或密码错误'}), 401
+
+            clear_login_failures(username)
+
             # 检查用户状态是否正常
-            user = user_exists[0]
             if user['status'] != 0:
                 current_app.logger.warning(f"用户登录失败 - 账号已被禁用: {username}")
-                return jsonify({'message': '账号已被禁用'}), 401
-            
-            # 用户存在且状态正常，检查密码是否正确
-            user_list = mysql.sql(
-                "SELECT id, username, netease_user_id, is_admin FROM user WHERE username=%s AND password=%s AND deleted=0 AND status=0",
-                [username, hashed_password]
-            )
+                return jsonify({'message': '用户名或密码错误'}), 401
 
-            # 检查密码是否正确
-            if isinstance(user_list, list) and len(user_list) > 0:
-                # 设置用户会话
-                current_app.logger.info(f"用户登录成功: {username}")
-                session.permanent = True  # 启用持久化session
-                session['user_id'] = user_list[0]['id']
-                session['username'] = user_list[0]['username']
-                session['netease_user_id'] = user_list[0]['netease_user_id']
-                session['is_admin'] = user_list[0]['is_admin']
-                return jsonify({'message': '登录成功'}), 200
-            else:
-                current_app.logger.warning(f"用户登录失败 - 密码错误: {username}")
-                return jsonify({'message': '密码错误'}), 401
+            # 存量旧哈希账号：静默升级为 scrypt
+            if upgraded_hash:
+                mysql.sql("UPDATE user SET password=%s WHERE id=%s", [upgraded_hash, user['id']])
+
+            # 设置用户会话
+            current_app.logger.info(f"用户登录成功: {username}")
+            session.permanent = True  # 启用持久化session
+            session['user_id'] = user['id']
+            session['username'] = user['username']
+            session['netease_user_id'] = user['netease_user_id']
+            session['is_admin'] = user['is_admin']
+            return jsonify({'message': '登录成功'}), 200
 
     except Exception as e:
         # 记录详细错误日志
@@ -148,7 +156,7 @@ def register():
                 return jsonify({'message': '用户名已存在'}), 400
 
             # 插入新用户
-            hashed_password = hashlib.sha256(password.encode()).hexdigest()
+            hashed_password = hash_password(password)
             result = mysql.sql(
                 "INSERT INTO user (username, password) VALUES (%s, %s)",
                 [username, hashed_password]
@@ -204,15 +212,10 @@ def create_playlist():
             return jsonify({'message': '用户未登录'}), 401
         
         # 添加详细日志记录接收到的数据
-        # current_app.logger.info(f"接收到的请求头: {dict(request.headers)}")
-        # current_app.logger.info(f"是否有JSON数据: {request.is_json}")
-        # current_app.logger.info(f"表单数据: {dict(request.form)}")
-        # current_app.logger.info(f"文件数据: {list(request.files.keys())}")
         
         # 尝试获取JSON数据，如果没有则尝试从表单获取
         data = request.json or {}
         if not data:
-            # current_app.logger.info("未获取到JSON数据，尝试从表单获取")
             data = dict(request.form)
         
         # 获取参数并验证
@@ -221,14 +224,11 @@ def create_playlist():
         if not isinstance(name, str):
             name = str(name)
         name = name.strip()
-        # current_app.logger.info(f"获取到的歌单名称: {name}")
         
         if not name:
-            # current_app.logger.warning("歌单名称为空")
             return jsonify({'message': '歌单名称不能为空'}), 400
         
         if len(name) > 100:
-            # current_app.logger.warning(f"歌单名称过长: {name}")
             return jsonify({'message': '歌单名称长度不能超过100个字符'}), 400
         
         # 获取cover_url，不再限制长度（数据库已修改为TEXT类型）
@@ -236,13 +236,11 @@ def create_playlist():
         # 确保cover_url是字符串类型
         if not isinstance(cover_url, str):
             cover_url = str(cover_url)
-        # current_app.logger.info(f"获取到的封面URL长度: {len(cover_url)}, 前100字符: {cover_url[:100]}...")
         
         description = data.get('description', '')
         # 确保description是字符串类型
         if not isinstance(description, str):
             description = str(description)
-        # current_app.logger.info(f"获取到的描述: {description}")
         
         # 创建歌单
         with Mysql() as mysql:
@@ -748,40 +746,16 @@ def save_play_history():
         except ValueError:
             return jsonify({'message': '歌曲ID格式错误'}), 400
         
-        # 保存到数据库
+        # 保存到数据库（利用唯一约束原子地插入或更新，消除查插竞态）
         with Mysql() as mysql:
-            # 先检查是否已经存在相同的播放记录
-            existing_record = mysql.sql(
-                "SELECT id FROM play_history WHERE user_id=%s AND song_id=%s",
+            mysql.sql(
+                "INSERT INTO play_history (user_id, song_id) VALUES (%s, %s) "
+                "ON DUPLICATE KEY UPDATE play_time=CURRENT_TIMESTAMP",
                 [user_id, song_id]
             )
-            
-            if existing_record is not None and isinstance(existing_record, list) and existing_record:
-                # 记录已存在，更新播放时间
-                result = mysql.sql(
-                    "UPDATE play_history SET play_time=CURRENT_TIMESTAMP WHERE user_id=%s AND song_id=%s",
-                    [user_id, song_id]
-                )
-                action = "更新"
-            else:
-                # 记录不存在，插入新记录
-                result = mysql.sql(
-                    "INSERT INTO play_history (user_id, song_id) VALUES (%s, %s)",
-                    [user_id, song_id]
-                )
-                action = "插入"
-            
-            # 检查操作是否成功，先确保result不为None
-            if result is None:
-                return jsonify({'message': '播放历史保存失败'}), 500
-            
-            # 检查操作是否成功
-            if (isinstance(result, tuple) and result[0] is not None and result[0] > 0) or \
-               (isinstance(result, int) and result > 0):
-                current_app.logger.info(f"用户 {user_id} 播放历史{action}成功: 歌曲ID {song_id}")
-                return jsonify({'message': '播放历史保存成功'}), 200
-            else:
-                return jsonify({'message': '播放历史保存失败'}), 500
+            # 执行成功即认为保存成功（受影响行数 0 表示同一秒内重复保存，记录已存在）
+            current_app.logger.info(f"用户 {user_id} 播放历史保存成功: 歌曲ID {song_id}")
+            return jsonify({'message': '播放历史保存成功'}), 200
                 
     except Exception as e:
         current_app.logger.error(f"保存播放历史错误: {str(e)}")
@@ -1003,20 +977,22 @@ def update_password():
             return jsonify({'message': error}), 400
         
         # 检查原密码是否正确
-        hashed_old_password = hashlib.sha256(old_password.encode()).hexdigest()
-        
         with Mysql() as mysql:
             # 验证原密码
             user = mysql.sql(
-                "SELECT id FROM user WHERE id=%s AND password=%s AND deleted=0 AND status=0",
-                [user_id, hashed_old_password]
+                "SELECT id, password FROM user WHERE id=%s AND deleted=0 AND status=0",
+                [user_id]
             )
             
             if not (isinstance(user, list) and len(user) > 0):
                 return jsonify({'message': '原密码错误'}), 400
             
+            ok, _ = verify_password(user[0].get('password'), old_password)
+            if not ok:
+                return jsonify({'message': '原密码错误'}), 400
+            
             # 更新密码
-            hashed_new_password = hashlib.sha256(new_password.encode()).hexdigest()
+            hashed_new_password = hash_password(new_password)
             result = mysql.sql(
                 "UPDATE user SET password=%s, update_time=CURRENT_TIMESTAMP WHERE id=%s",
                 [hashed_new_password, user_id]
@@ -1069,13 +1045,16 @@ def update_account_info():
         
         with Mysql() as mysql:
             # 检查当前密码是否正确
-            hashed_current_password = hashlib.sha256(current_password.encode()).hexdigest()
             user = mysql.sql(
-                "SELECT id FROM user WHERE id=%s AND password=%s AND deleted=0 AND status=0",
-                [user_id, hashed_current_password]
+                "SELECT id, password FROM user WHERE id=%s AND deleted=0 AND status=0",
+                [user_id]
             )
             
             if not (isinstance(user, list) and len(user) > 0):
+                return jsonify({'message': '当前密码错误'}), 400
+            
+            ok, _ = verify_password(user[0].get('password'), current_password)
+            if not ok:
                 return jsonify({'message': '当前密码错误'}), 400
             
             # 检查新用户名是否已被其他用户使用
@@ -1088,7 +1067,7 @@ def update_account_info():
                 return jsonify({'message': '用户名已存在'}), 400
             
             # 同时更新用户名和密码
-            hashed_new_password = hashlib.sha256(new_password.encode()).hexdigest()
+            hashed_new_password = hash_password(new_password)
             result = mysql.sql(
                 "UPDATE user SET username=%s, password=%s, update_time=CURRENT_TIMESTAMP WHERE id=%s",
                 [new_username, hashed_new_password, user_id]
@@ -1171,8 +1150,8 @@ def get_user_info():
         
         with Mysql() as mysql:
             # 获取用户信息
-            select_sql = f"SELECT id, username, netease_user_id, status, is_admin FROM user WHERE id = {user_id} AND deleted = 0"
-            user_list = mysql.sql(select_sql)
+            select_sql = "SELECT id, username, netease_user_id, status, is_admin FROM user WHERE id = %s AND deleted = 0"
+            user_list = mysql.sql(select_sql, [user_id])
             if not user_list:
                 return jsonify({'message': '用户不存在'}), 404
 

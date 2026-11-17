@@ -1,0 +1,13 @@
+- generic [ref=e3]:
+  - img "logo" [ref=e4]
+  - heading "音悦台管理系统" [level=1] [ref=e5]
+  - generic [ref=e6]:
+    - generic [ref=e7]:
+      - generic [ref=e8]: 用户名
+      - textbox "用户名" [ref=e9]:
+        - /placeholder: 请输入管理员用户名
+    - generic [ref=e10]:
+      - generic [ref=e11]: 密码
+      - textbox "密码" [ref=e12]:
+        - /placeholder: 请输入密码
+    - button "登 录" [ref=e13] [cursor=pointer]

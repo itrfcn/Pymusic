@@ -1,0 +1,551 @@
+/* 样式来源：templates/index.html */
+/* 默认电脑模式样式 - 实现选项div在控制div右侧 */
+.music-player {
+    padding: 8px 16px;
+    min-height: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(135deg, rgba(23, 26, 31, 0.95), rgba(30, 34, 40, 0.95));
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    backdrop-filter: blur(15px);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -2px 20px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+/* 歌曲信息区域在左侧 */
+.player-row {
+    display: flex;
+    align-items: center;
+    width: 300px;
+    flex-shrink: 0;
+}
+
+.song-info {
+    display: flex;
+    align-items: center;
+    flex: 1;
+}
+
+.song-info img {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+    flex-shrink: 0;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.song-info img:hover {
+    transform: scale(1.05);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+}
+
+.song-details {
+    margin-left: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.song-details h3 {
+    font-size: 14px;
+    margin: 0 0 2px 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+    transition: color 0.3s ease;
+}
+.song-details h3:hover {
+    color: var(--color-primary);
+}
+
+.song-details p {
+    font-size: 12px;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.7;
+    transition: opacity 0.3s ease;
+}
+.song-details p:hover {
+    opacity: 0.9;
+}
+
+/* 播放控制区域在中间 */
+.player-controls {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 400px;
+    margin: 0 20px;
+}
+
+.control-buttons {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.control-buttons .btn {
+    background: none;
+    border: none;
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: 16px;
+    margin: 0 8px;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+.control-buttons .btn:hover {
+    color: var(--color-text);
+    background-color: rgba(255, 255, 255, 0.15);
+    transform: scale(1.1);
+}
+
+.control-buttons .btn-play {
+    font-size: 24px;
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(94, 179, 240, 0.4);
+    position: relative;
+    overflow: hidden;
+}
+.control-buttons .btn-play:hover {
+    background: linear-gradient(135deg, var(--color-primary-light), var(--color-primary-light));
+    transform: scale(1.05);
+    box-shadow: 0 4px 12px rgba(94, 179, 240, 0.6);
+}
+.control-buttons .btn-play::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+}
+.control-buttons .btn-play:hover::after {
+    width: 120px;
+    height: 120px;
+}
+
+/* 同时支持play-pause-btn类名，确保兼容性 */
+.control-buttons .play-pause-btn {
+    font-size: 24px;
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--color-primary), var(--color-primary-light));
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 8px rgba(94, 179, 240, 0.4);
+    position: relative;
+    overflow: hidden;
+}
+.control-buttons .play-pause-btn:hover {
+    background: linear-gradient(135deg, var(--color-primary-light), var(--color-primary-light));
+    transform: scale(1.05);
+    box-shadow: 0 4px 12px rgba(94, 179, 240, 0.6);
+}
+.control-buttons .play-pause-btn::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+}
+.control-buttons .play-pause-btn:hover::after {
+    width: 120px;
+    height: 120px;
+}
+
+.progress-bar {
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.progress-container {
+    flex: 1;
+    height: 4px;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+    margin: 0 10px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: height 0.3s ease;
+    position: relative;
+}
+.progress-container:hover {
+    height: 6px;
+}
+
+.progress {
+    height: 100%;
+    background: linear-gradient(to right, var(--color-primary), var(--color-primary-light));
+    width: 0%;
+    transition: width 0.1s linear;
+    position: relative;
+}
+.progress::after {
+    content: '';
+    position: absolute;
+    right: -5px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 10px;
+    height: 10px;
+    background: var(--color-text);
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.8);
+}
+.progress-container:hover .progress::after {
+    opacity: 1;
+}
+
+.time {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.8);
+    min-width: 35px;
+}
+
+/* 播放器选项区域在右侧 */
+.player-options {
+    display: flex;
+    align-items: center;
+    width: 200px;
+    flex-shrink: 0;
+    justify-content: flex-end;
+}
+
+.player-options .btn {
+    background: none;
+    border: none;
+    color: var(--color-text);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 8px;
+    margin: 0 4px;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    position: relative;
+}
+
+.player-options .btn:hover {
+    color: var(--color-text);
+    background-color: rgba(255, 255, 255, 0.15);
+    transform: scale(1.1);
+}
+
+/* 音量控制区域美化 */
+.volume-control {
+    display: flex;
+    align-items: center;
+    margin: 0 4px;
+    position: relative;
+}
+
+.volume-slider-container {
+    position: relative;
+    width: 60px;
+    height: 4px;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+    margin-left: 6px;
+    overflow: hidden;
+    transition: width 0.3s ease;
+}
+
+.volume-control:hover .volume-slider-container {
+    width: 80px;
+}
+
+.volume-slider {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 70%;
+    background: linear-gradient(to right, var(--color-primary), var(--color-primary-light));
+    transition: width 0.1s ease;
+}
+
+.volume-control {
+    display: flex;
+    align-items: center;
+    margin-right: 8px;
+}
+
+.volume-slider-container {
+    margin-left: 6px;
+    width: 80px;
+    height: 4px;
+    background-color: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.volume-slider {
+    height: 100%;
+    background-color: rgba(255, 255, 255, 0.8);
+    width: 70%;
+}
+
+/* 优化添加到歌单按钮 */
+.btn-add-to-playlist {
+    position: relative;
+    z-index: 10;
+}
+
+/* 移动端适配样式 */
+@media (max-width: 768px) {
+    /* 播放器容器 - 调整为更紧凑的布局 */
+    .music-player {
+        padding: 4px 8px !important;
+        height: auto !important;
+        min-height: 80px !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        z-index: 1000 !important;
+        background-color: rgba(0, 0, 0, 0.9) !important;
+        justify-content: flex-start !important;
+    }
+
+    /* 重置电脑模式的固定宽度设置 */
+    .player-row,
+    .player-controls,
+    .player-options {
+        min-width: unset !important;
+        margin: 0 !important;
+        display: flex !important;
+    }
+
+    /* 第一行：包含歌曲信息 */
+    .player-row {
+        order: 1 !important;
+        width: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        flex-wrap: nowrap !important;
+        margin-bottom: 4px !important;
+        padding-right: 120px !important; /* 为右侧的播放器选项留出空间 */
+    }
+
+    /* 播放控制区域 */
+    .player-controls {
+        order: 2 !important;
+        width: 100% !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        flex: 1 !important;
+    }
+
+    /* 播放器选项区域 - 在手机模式下强制显示在第一行右侧 */
+    .player-options {
+        position: absolute !important;
+        top: 8px !important;
+        right: 16px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        width: auto !important;
+        flex-shrink: 0 !important;
+        margin: 0 !important;
+        z-index: 10 !important;
+    }
+
+    /* 歌曲信息区域 - 占据主要空间 */
+    .song-info {
+        flex: 1;
+        margin-right: 8px;
+        display: flex;
+        align-items: center;
+        min-width: 0; /* 允许内容收缩 */
+    }
+
+    /* 歌曲封面 */
+    .song-info img {
+        width: 40px !important;
+        height: 40px !important;
+        flex-shrink: 0 !important;
+        border-radius: 3px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+        margin-right: 0 !important;
+    }
+
+    /* 歌曲详情 */
+    .song-details {
+        margin-left: 8px;
+        flex: 1;
+        min-width: 0; /* 允许文本区域收缩 */
+    }
+
+    .song-details h3 {
+        font-size: 13px !important;
+        margin: 0 0 1px 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        font-weight: 500 !important;
+        color: var(--color-text) !important;
+    }
+
+    .song-details p {
+        font-size: 11px !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        opacity: 0.8 !important;
+        color: var(--color-text-secondary) !important;
+    }
+
+    /* 播放器选项按钮样式 */
+    .player-options .btn {
+        display: flex !important;
+        font-size: 12px !important;
+        margin-left: 4px !important;
+        width: 28px !important;
+        height: 28px !important;
+        padding: 0 !important;
+        flex-shrink: 0 !important;
+        align-items: center !important;
+        justify-content: center !important;
+        border-radius: 50% !important;
+        background: none !important;
+        border: none !important;
+        color: var(--color-text) !important;
+        cursor: pointer !important;
+    }
+
+    /* 音量控制区域简化 */
+    .player-options .volume-control {
+        margin: 0 2px !important;
+    }
+
+    .player-options .volume-slider-container {
+        width: 40px !important; /* 更小的音量条 */
+        margin-left: 4px !important;
+    }
+
+    /* 优化添加到歌单按钮 */
+    .player-options .btn-add-to-playlist {
+        display: flex !important;
+        position: relative;
+        z-index: 10;
+        font-size: 14px !important;
+        background-color: rgba(255, 255, 255, 0.15);
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* 播放控制区域 */
+    .player-controls {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+
+    .control-buttons {
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        width: 100% !important;
+        margin-bottom: 4px !important;
+    }
+
+    .control-buttons .btn {
+        margin: 0 6px !important;
+        font-size: 14px !important;
+        width: 32px !important;
+        height: 32px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: none !important;
+        border: none !important;
+        color: var(--color-text) !important;
+        cursor: pointer !important;
+        border-radius: 50% !important;
+    }
+
+    /* 播放按钮更突出 - 同时支持两种类名 */
+    .control-buttons .play-pause-btn,
+    .control-buttons .btn-play {
+        font-size: 20px !important;
+        width: 36px !important;
+        height: 36px !important;
+        background-color: rgba(255, 255, 255, 0.2) !important;
+    }
+
+    /* 进度条样式 */
+    .progress-bar {
+        display: flex !important;
+        align-items: center !important;
+        width: 100% !important;
+    }
+
+    .time {
+        font-size: 10px !important;
+        min-width: 25px !important;
+        color: rgba(255, 255, 255, 0.8) !important;
+    }
+
+    .progress-container {
+        margin: 0 6px !important;
+        flex: 1 !important;
+        height: 4px !important;
+        background-color: rgba(255, 255, 255, 0.2) !important;
+        border-radius: 2px !important;
+        overflow: hidden !important;
+        cursor: pointer !important;
+    }
+
+    /* 在移动端隐藏音量滑块 */
+    .volume-control .volume-slider-container {
+        display: none !important;
+    }
+
+    /* 确保弹窗在移动端正常显示 */
+    #add-to-playlist-modal .modal-content {
+        width: 95%;
+        margin: 20px;
+        max-height: 90vh;
+    }
+}

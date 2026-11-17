@@ -1,0 +1,469 @@
+/* 样式来源：templates/partials/netease_playlists.html */
+    .netease-playlists-container {
+        padding: 20px;
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    .netease-playlists-container .page-header {
+        text-align: center;
+        margin-bottom: 40px;
+    }
+
+    .netease-playlists-container .page-header h1 {
+        font-size: 2.5rem;
+        color: var(--color-primary);
+        margin-bottom: 10px;
+    }
+
+    .netease-playlists-container .page-header p {
+        font-size: 1.1rem;
+        color: var(--color-text-muted);
+    }
+
+    .netease-playlists-container .netease-settings {
+        margin-bottom: 40px;
+    }
+
+    .netease-playlists-container .settings-card {
+        background-color: rgba(255, 255, 255, 0.05);
+        border-radius: 12px;
+        padding: 25px;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .netease-playlists-container .settings-card h2 {
+        font-size: 1.5rem;
+        margin-bottom: 20px;
+        color: var(--color-text);
+    }
+
+    .netease-playlists-container .settings-form {
+        display: flex;
+        gap: 10px;
+        margin-bottom: 15px;
+    }
+
+    .netease-playlists-container .settings-form input {
+        flex: 1;
+        padding: 12px 15px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 8px;
+        background-color: rgba(255, 255, 255, 0.08);
+        color: var(--color-text);
+        font-size: 1rem;
+    }
+
+    .netease-playlists-container .settings-form input:focus {
+        outline: none;
+        border-color: var(--color-primary);
+        box-shadow: 0 0 0 3px rgba(94, 179, 240, 0.2);
+    }
+
+    .netease-playlists-container .settings-form input::placeholder {
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .netease-playlists-container .btn {
+        padding: 12px 25px;
+        border: none;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .netease-playlists-container .btn-primary {
+        background-color: var(--color-primary);
+        color: var(--color-on-primary);
+    }
+
+    .netease-playlists-container .btn-primary:hover {
+        background-color: var(--color-primary-light);
+        transform: translateY(-2px);
+    }
+
+    .netease-playlists-container .btn-secondary {
+        background-color: rgba(255, 255, 255, 0.1);
+        color: var(--color-text);
+    }
+
+    .netease-playlists-container .btn-secondary:hover {
+        background-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .netease-playlists-container .message {
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 0.9rem;
+        margin-top: 10px;
+    }
+
+    .netease-playlists-container .message.success {
+        background-color: rgba(94, 179, 240, 0.2);
+        color: var(--color-primary);
+    }
+
+    .netease-playlists-container .message.error {
+        background-color: rgba(255, 73, 73, 0.2);
+        color: var(--color-error);
+    }
+
+    .netease-playlists-container .netease-playlists {
+        margin-bottom: 40px;
+    }
+
+    .netease-playlists-container .playlists-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+    .netease-playlists-container .playlists-header h2 {
+        font-size: 1.5rem;
+        color: var(--color-text);
+    }
+
+    .netease-playlists-container .playlists-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 20px;
+    }
+
+    .netease-playlists-container .playlist-item {
+        background-color: rgba(255, 255, 255, 0.05);
+        border-radius: 12px;
+        overflow: hidden;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+
+    .netease-playlists-container .playlist-item:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    }
+
+    .netease-playlists-container .playlist-cover {
+        width: 100%;
+        padding-top: 100%;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .netease-playlists-container .playlist-cover img {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    .netease-playlists-container .playlist-info {
+        padding: 15px;
+    }
+
+    .netease-playlists-container .playlist-name {
+        font-size: 1.1rem;
+        font-weight: 600;
+        margin-bottom: 8px;
+        color: var(--color-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .netease-playlists-container .playlist-description {
+        font-size: 0.9rem;
+        color: rgba(255, 255, 255, 0.6);
+        margin-bottom: 12px;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .netease-playlists-container .playlist-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.8rem;
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .loading {
+        text-align: center;
+        padding: 50px;
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 1.1rem;
+    }
+
+    .error-message {
+        text-align: center;
+        padding: 50px;
+        color: var(--color-error);
+        font-size: 1.1rem;
+    }
+
+    /* 重试按钮样式 */
+    .retry-button {
+        margin-top: 10px;
+        padding: 5px 15px;
+        background-color: var(--color-success);
+        color: var(--color-text);
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+    }
+
+    .retry-button:hover {
+        background-color: var(--color-success);
+    }
+
+    /* 歌单详情弹窗样式 */
+    .netease-playlists-container #playlist-modal {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.8);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+
+    .netease-playlists-container #playlist-modal.active {
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .netease-playlists-container .modal-content {
+        background-color: var(--color-bg);
+        border-radius: 12px;
+        width: 90%;
+        max-width: 800px;
+        max-height: 90vh;
+        overflow: hidden;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .netease-playlists-container .modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 20px 24px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        background-color: rgba(255, 255, 255, 0.02);
+    }
+
+    .netease-playlists-container .modal-title {
+        font-size: 20px;
+        font-weight: 600;
+        margin: 0;
+        color: var(--color-text);
+    }
+
+    .netease-playlists-container .close-modal {
+        background: none;
+        border: none;
+        color: var(--color-text-secondary);
+        font-size: 24px;
+        cursor: pointer;
+        transition: color 0.2s ease;
+        padding: 0;
+        width: 32px;
+        height: 32px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-radius: 50%;
+    }
+
+    .netease-playlists-container .close-modal:hover {
+        color: var(--color-text);
+        background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .netease-playlists-container .modal-body {
+        padding: 24px;
+        overflow-y: auto;
+        flex-grow: 1;
+        max-height: calc(90vh - 70px);
+    }
+
+    /* 手机模式下的弹窗调整，避免被播放器挡住 */
+    @media (max-width: 768px) {
+        .netease-playlists-container .modal-content {
+            /* 减少最大高度，确保底部不被播放器挡住 */
+            max-height: calc(100vh - var(--player-height, 90px) - 20px);
+        }
+
+        .netease-playlists-container .modal-body {
+            /* 相应调整内容区域的最大高度 */
+            max-height: calc(100vh - var(--player-height, 90px) - 90px);
+        }
+    }
+
+    /* 隐藏模态框主体的滚动条，但保持滚动功能 */
+    .netease-playlists-container .modal-body::-webkit-scrollbar {
+        width: 0;
+        background: transparent;
+    }
+
+    .netease-playlists-container .playlist-detail {
+        display: flex;
+        gap: 24px;
+        margin-bottom: 24px;
+    }
+
+    @media (max-width: 768px) {
+        .netease-playlists-container .playlist-detail {
+            flex-direction: column;
+            align-items: center;
+        }
+    }
+
+    .netease-playlists-container .detail-cover {
+        flex-shrink: 0;
+        width: 200px;
+        height: 200px;
+        border-radius: 8px;
+        object-fit: cover;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .netease-playlists-container .detail-info {
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    .netease-playlists-container .detail-info h2 {
+        font-size: 24px;
+        margin: 0 0 12px 0;
+        color: var(--color-text);
+    }
+
+    .netease-playlists-container .detail-info p {
+    margin: 8px 0;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 14px;
+}
+
+.netease-playlists-container #transfer-playlist-btn {
+    margin-top: 15px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.netease-playlists-container #transfer-playlist-btn:hover {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.netease-playlists-container #transfer-playlist-btn:disabled {
+    background-color: var(--color-text-secondary);
+    border-color: var(--color-text-secondary);
+    cursor: not-allowed;
+    opacity: 0.7;
+}
+
+.netease-playlists-container .detail-info strong {
+        color: rgba(255, 255, 255, 0.9);
+    }
+
+    .netease-playlists-container #song-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+    }
+
+    .netease-playlists-container .song-item {
+        display: flex;
+        align-items: center;
+        padding: 12px 16px;
+        border-radius: 6px;
+        margin-bottom: 4px;
+        cursor: pointer;
+        transition: background-color 0.2s ease;
+    }
+
+    .netease-playlists-container .song-item:hover {
+        background-color: rgba(255, 255, 255, 0.05);
+    }
+
+    .netease-playlists-container .song-item.playing {
+        background-color: rgba(255, 255, 255, 0.1);
+    }
+
+    .netease-playlists-container .song-item.play-error {
+        background-color: rgba(255, 77, 79, 0.1);
+    }
+
+    .netease-playlists-container .song-index {
+        width: 32px;
+        color: rgba(255, 255, 255, 0.4);
+        font-size: 14px;
+        margin-right: 16px;
+        text-align: right;
+    }
+
+    .netease-playlists-container .song-info {
+        flex-grow: 1;
+        min-width: 0;
+    }
+
+    .netease-playlists-container .song-name {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--color-text);
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .netease-playlists-container .song-artist {
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.5);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .netease-playlists-container .song-duration {
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.4);
+        margin-left: 16px;
+    }
+
+    /* 一键转存按钮样式 */
+    .netease-playlists-container .btn-transfer {
+        width: 140px;
+        max-width: 100%;
+        padding: 8px 16px;
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.5;
+        text-align: center;
+        margin-top: 12px;
+        transition: all 0.3s ease;
+    }
+
+    .netease-playlists-container .btn-transfer:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(230, 0, 18, 0.3);
+    }

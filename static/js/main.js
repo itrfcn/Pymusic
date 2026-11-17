@@ -72,11 +72,11 @@ document.addEventListener('DOMContentLoaded', () => {
                                 }
                                 
                                 // 安全地使用封面图，如果加载失败显示默认图标
-                                coverElement = `<img src="${imgSrc}" class="playlist-cover-img" alt="${playlist.name}" style="width: 24px; height: 24px; object-fit: cover; border-radius: 4px; margin-right: 8px; display: inline-block !important; vertical-align: middle;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';" />`;
+                                coverElement = `<img src="${imgSrc}" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" style="width: 24px; height: 24px; object-fit: cover; border-radius: 4px; margin-right: 8px; display: inline-block !important; vertical-align: middle;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';" />`;
                             } catch (e) {
 
                                 // 出错时使用默认封面
-                                coverElement = `<img src="/static/img/logo.png" class="playlist-cover-img" alt="${playlist.name}" />`;
+                                coverElement = `<img src="/static/img/logo.png" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" />`;
                             }
                         } else {
                             // 没有封面URL时使用默认图标
@@ -89,7 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <a class="nav-link playlist-nav-link" data-playlist-id="${playlist.id}">
                                 ${coverElement}
                                 <i class="fa-solid fa-music" ${coverElement ? 'style="display: none;"' : ''}></i>
-                                <span class="playlist-name">${playlist.name}</span>
+                                <span class="playlist-name">${window.escapeHtml(playlist.name)}</span>
                                 <span class="playlist-count">${playlist.song_count}首</span>
                             </a>
                         `;
@@ -285,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .catch(error => {
                 // 处理加载错误
     
-                mainContent.innerHTML = `<p>加载内容时出错: ${error.message}. 请重试。</p>`;
+                mainContent.innerHTML = `<p>加载内容时出错: ${window.escapeHtml(error.message)}. 请重试。</p>`;
             });
       }
 
@@ -829,7 +829,7 @@ document.addEventListener('DOMContentLoaded', () => {
             trackItem.innerHTML = `
                 <div class="track-number">${index + 1}</div>
                 <div class="track-info">
-                    <div class="track-name">${song.name}</div>
+                    <div class="track-name">${window.escapeHtml(song.name)}</div>
                     <div class="track-artist">${song.artists ? song.artists.map(a => a.name).join(' / ') : (song.ar ? song.ar.map(a => a.name).join(' / ') : '')}</div>
                 </div>
                 <div class="track-duration">${formatTime((song.duration || song.dt) / 1000)}</div>
@@ -894,7 +894,7 @@ document.addEventListener('DOMContentLoaded', () => {
             trackItem.innerHTML = `
                 <div class="track-number">${index + 1}</div>
                 <div class="track-info">
-                    <div class="track-name">${track.name}</div>
+                    <div class="track-name">${window.escapeHtml(track.name)}</div>
                     <div class="track-artist">${(track.artists || []).map(a => a.name).join(' / ')}</div>
                 </div>
                 <div class="track-duration">${formatTime((track.duration || track.dt) / 1000)}</div>
@@ -998,7 +998,7 @@ document.addEventListener('DOMContentLoaded', () => {
             li.className = 'playlist-line';
             li.innerHTML = `
                 <span class="idx">${index + 1}</span>
-                <span class="name">${track.name}</span>
+                <span class="name">${window.escapeHtml(track.name)}</span>
                 <span class="artist">${(track.artists || []).map(a => a.name).join(' / ')}</span>
             `;
             // 如果是当前播放歌曲则添加playing类

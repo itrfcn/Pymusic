@@ -145,10 +145,11 @@ def start_scheduler():
         logger.warning("定时调度器已在运行")
         return
     
-    # 配置单线程执行，避免数据库并发冲突
+    # 配置单线程执行，避免数据库并发冲突；daemon 线程保证不阻塞进程退出
     executors = {"default": ThreadPoolExecutor(1)}
     scheduler = BackgroundScheduler(
         executors=executors,
+        daemon=True,
         timezone="Asia/Shanghai"  # 指定时区，避免错乱
     )
     
@@ -174,24 +175,20 @@ def stop_scheduler():
 def register_cleanup_hook(app: Flask):
     """
     注册 Flask 定时任务（适配 Flask 生命周期）
-    - 应用启动时启动调度器
-    - 应用退出时停止调度器
-    - 兼容 Flask 1.x/2.x
+    - 首个请求到达时启动一次调度器（兼容 Flask 2.0+，before_first_request 已移除）
+    - 进程退出时（含 debug 模式热重载）停止调度器
     """
-    # 替代 before_first_request（兼容 Flask 2.0+）
-    scheduler_initialized = False
-    
+    scheduler_started = False
+
     @app.before_request
     def init_scheduler():
-        nonlocal scheduler_initialized
-        if not scheduler_initialized:
-            scheduler_initialized = True
+        nonlocal scheduler_started
+        if not scheduler_started:
+            scheduler_started = True
             start_scheduler()
-    
-    # 应用退出时停止调度器
-    @app.teardown_appcontext
-    def shutdown_scheduler(exception=None):
-        stop_scheduler()
+
+    import atexit
+    atexit.register(stop_scheduler)
 
 if __name__ == "__main__":
     # 直接运行时执行一次清理（测试用）

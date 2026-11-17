@@ -1,0 +1,416 @@
+/* 样式来源：templates/partials/history.html */
+/* 暗黑风格样式 */
+.history-page {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    min-height: 100vh;
+    padding: 20px;
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+}
+
+.page-header {
+    text-align: center;
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.page-header h1 {
+    color: var(--color-text);
+    font-size: 2rem;
+    margin-bottom: 10px;
+    font-weight: 600;
+}
+
+.page-header p {
+    color: var(--color-text-secondary);
+    font-size: 1rem;
+}
+
+.history-content {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.loading,
+.no-history {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--color-text-secondary);
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeInUp 0.5s ease forwards;
+}
+
+/* 加载动画 */
+.loading::after {
+    content: '';
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    margin-left: 10px;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    border-top-color: var(--color-primary);
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes fadeInUp {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.no-history .btn-primary {
+    display: inline-block;
+    margin-top: 20px;
+    padding: 10px 20px;
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    border: none;
+    border-radius: 25px;
+    text-decoration: none;
+    font-weight: 600;
+    transition: background-color 0.3s ease;
+}
+
+.no-history .btn-primary:hover {
+    background-color: var(--color-success);
+}
+
+.history-list {
+    background-color: var(--color-surface);
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    opacity: 0;
+    transform: translateY(20px);
+    animation: fadeInUp 0.5s ease forwards 0.2s;
+}
+
+/* 列表布局样式 */
+.music-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.music-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px;
+    background-color: var(--color-surface-light);
+    border-radius: 8px;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.music-item:hover {
+    background-color: var(--color-border);
+    transform: translateX(5px);
+}
+
+.music-item .song-info {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+}
+
+.music-item .song-cover {
+    margin-right: 15px;
+    position: relative;
+}
+
+.music-item .song-cover img {
+    width: 60px;
+    height: 60px;
+    border-radius: 6px;
+    object-fit: cover;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+    transition: transform 0.3s ease;
+}
+
+.music-item:hover .song-cover img {
+    transform: scale(1.05);
+}
+
+.music-item .song-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.music-item .song-name {
+    color: var(--color-text);
+    font-weight: 500;
+    margin-bottom: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 1rem;
+}
+
+.music-item .song-artist {
+    color: var(--color-text-secondary);
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.music-item .item-content {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    gap: 15px;
+}
+
+.music-item .item-rank {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    width: 30px;
+    text-align: center;
+}
+
+.music-item .item-info {
+    flex: 1;
+    display: flex;
+    align-items: center;
+}
+
+.music-item .play-time {
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+    margin-right: 15px;
+    min-width: 80px;
+    text-align: right;
+}
+
+.music-item .action {
+    display: flex;
+    align-items: center;
+}
+
+.btn-play,
+.btn-add {
+    background: none;
+    border: none;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    padding: 8px;
+    margin-left: 10px;
+    border-radius: 50%;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-play:hover,
+.btn-add:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: var(--color-text);
+    transform: scale(1.1);
+}
+
+/* 图标样式 */
+.icon-play::before {
+    content: '▶';
+    font-size: 14px;
+    margin-left: 2px;
+}
+
+.icon-add::before {
+    content: '+';
+    font-size: 16px;
+    font-weight: bold;
+}
+
+/* 错误项样式 */
+.music-item.error-item {
+    color: var(--color-error);
+    justify-content: center;
+    background-color: var(--color-surface-light);
+}
+
+.error-text {
+    font-size: 0.9rem;
+}
+
+/* 骨架屏样式 */
+.skeleton-container {
+    background-color: var(--color-surface);
+    border-radius: 8px;
+    padding: 20px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+.skeleton-item {
+    display: flex;
+    align-items: center;
+    padding: 15px;
+    margin-bottom: 12px;
+    background-color: var(--color-surface-light);
+    border-radius: 8px;
+}
+
+.skeleton-item:last-child {
+    margin-bottom: 0;
+}
+
+.skeleton-cover {
+    width: 60px;
+    height: 60px;
+    border-radius: 6px;
+    background-color: var(--color-border);
+    margin-right: 15px;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-content {
+    flex: 1;
+}
+
+.skeleton-title {
+    width: 60%;
+    height: 20px;
+    background-color: var(--color-border);
+    border-radius: 4px;
+    margin-bottom: 10px;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-subtitle {
+    width: 40%;
+    height: 16px;
+    background-color: var(--color-border);
+    border-radius: 4px;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+.skeleton-time {
+    width: 80px;
+    height: 16px;
+    background-color: var(--color-border);
+    border-radius: 4px;
+    margin-left: auto;
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0% {
+        opacity: 0.6;
+    }
+    50% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0.6;
+    }
+}
+
+/* 分页样式 */
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin-top: 30px;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.page-btn {
+    background-color: var(--color-border);
+    color: var(--color-text-secondary);
+    border: none;
+    padding: 8px 12px;
+    margin: 0 5px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-size: 0.9rem;
+}
+
+.page-btn:hover:not(:disabled) {
+    background-color: var(--color-text-muted);
+    color: var(--color-text);
+}
+
+.page-btn.active {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.page-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+    .history-page {
+        padding: 15px;
+    }
+
+    .page-header h1 {
+        font-size: 1.5rem;
+    }
+
+    .history-list {
+        padding: 15px;
+    }
+
+    .music-item {
+        padding: 12px;
+        flex-wrap: wrap;
+    }
+
+    .music-item .song-cover img {
+        width: 50px;
+        height: 50px;
+    }
+
+    .music-item .song-name {
+        font-size: 0.95rem;
+    }
+
+    .music-item .song-artist {
+        font-size: 0.8rem;
+    }
+
+    .music-item .item-rank {
+        width: 25px;
+        font-size: 0.8rem;
+    }
+
+    .music-item .play-time {
+        display: none;
+    }
+
+    .music-item .action {
+        margin-top: 10px;
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .btn-play,
+    .btn-add {
+        margin: 0 10px 0 0;
+        padding: 6px;
+    }
+
+    .pagination {
+        margin-top: 20px;
+    }
+
+    .page-btn {
+        padding: 6px 10px;
+        font-size: 0.8rem;
+    }
+}

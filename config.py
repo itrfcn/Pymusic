@@ -20,6 +20,10 @@ class Config:
     # 服务器配置
     HOST = os.environ.get('HOST', '0.0.0.0')
     PORT = int(os.environ.get('PORT', 5000))
+    # 是否信任反向代理头（X-Real-IP / X-Forwarded-For）。
+    # 仅当应用部署在可信代理（Nginx/宝塔等）之后时设为 True；
+    # 直接对外暴露时必须为 False，否则 IP 防护可被伪造头绕过。
+    TRUST_PROXY_HEADERS = os.environ.get('TRUST_PROXY_HEADERS', 'False').lower() in ('true', '1', 't')
     
     # 数据库配置
     DB_HOST = os.environ.get('DB_HOST', 'localhost')

@@ -1,0 +1,355 @@
+/* 样式来源：templates/user/edit_profile.html */
+/* --- CSS 变量定义 --- */
+:root {
+    color-scheme: dark;
+
+    /* 与主站一致的设计令牌（iframe 内不加载 main.css，故此处重复定义） */
+    --primary-color: #5eb3f0;
+    --secondary-color: #8ccdf8;
+    --primary-dark: #3f97dc;
+    --on-primary: #07161f;
+    --surface: #161b22;
+    --surface-light: #1c232c;
+
+    --bg-gradient: radial-gradient(circle at 50% 0%, rgba(94, 179, 240, 0.10) 0%, transparent 55%),
+        linear-gradient(180deg, #0e1217 0%, #0a0d12 100%);
+    --card-bg: rgba(23, 26, 31, 0.88);
+    --text-color: #e8eaee;
+    --text-muted: #a2a9b4;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --input-focus-shadow: 0 0 0 3px rgba(94, 179, 240, 0.24);
+    --success-color: #4fb286;
+    --error-color: #e5645c;
+}
+
+/* --- 基础与重置 --- */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100%;
+    height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg-gradient);
+    overflow: hidden;
+    position: relative;
+}
+
+
+
+/* --- 主容器 --- */
+.container {
+    width: 100%;
+    height: 100vh;
+    background: var(--card-bg);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+/* --- 头部样式 --- */
+.header {
+    background: radial-gradient(circle at 50% 0%, rgba(94, 179, 240, 0.18), transparent 70%), var(--surface);
+    color: var(--text-color);
+    border-bottom: 1px solid var(--border-color);
+    padding: 24px;
+    text-align: center;
+    height: 120px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.header h1 {
+    font-size: 28px;
+    margin-bottom: 8px;
+    font-weight: 600;
+    position: relative;
+    z-index: 1;
+}
+
+.header p {
+    font-size: 14px;
+    color: var(--text-muted);
+    position: relative;
+    z-index: 1;
+}
+
+/* --- 返回首页按钮 --- */
+.back-button-container {
+    padding: 16px 24px;
+    text-align: right;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--surface);
+}
+
+/* --- 表单容器 --- */
+.form-container {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+/* 滚动条样式优化 */
+.form-container::-webkit-scrollbar {
+    width: 8px;
+}
+
+.form-container::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.form-container::-webkit-scrollbar-thumb {
+    background: rgba(94, 179, 240, 0.5);
+    border-radius: 4px;
+}
+
+.form-container::-webkit-scrollbar-thumb:hover {
+    background: rgba(94, 179, 240, 0.7);
+}
+
+/* --- 表单区域 --- */
+.form-section {
+    margin-bottom: 40px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.form-section:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+}
+
+.form-section h2 {
+    font-size: 20px;
+    margin-bottom: 20px;
+    color: var(--text-color);
+    position: relative;
+    padding-bottom: 8px;
+}
+
+.form-section h2::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 40px;
+    height: 3px;
+    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
+    border-radius: 2px;
+}
+
+/* --- 输入组样式 --- */
+.input-group {
+    margin-bottom: 20px;
+}
+
+.input-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-color);
+}
+
+.input-group input {
+    width: 100%;
+    padding: 12px 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-color);
+    font-size: 14px;
+    transition: all 0.3s ease;
+    box-sizing: border-box;
+}
+
+.input-group input:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(94, 179, 240, 0.3);
+    background: var(--surface-light);
+}
+
+.input-group input::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* --- 按钮样式 --- */
+.btn {
+    padding: 12px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    overflow: hidden;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    color: var(--on-primary);
+    font-weight: 600;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(94, 179, 240, 0.4);
+}
+
+.btn-primary:active {
+    transform: translateY(0);
+}
+
+.btn-back {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-color);
+    border: 1px solid var(--border-color);
+}
+
+.btn-back:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* --- Toast提示样式 --- */
+.message {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #e8eaee;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    z-index: 1000;
+    display: none;
+    animation: toastAnimation 0.3s ease-in-out;
+    max-width: 300px;
+    word-wrap: break-word;
+}
+
+.message.success {
+    background: rgba(76, 175, 80, 0.9);
+    border: 1px solid rgba(76, 175, 80, 1);
+}
+
+.message.error {
+    background: rgba(244, 67, 54, 0.9);
+    border: 1px solid rgba(244, 67, 54, 1);
+}
+
+@keyframes toastAnimation {
+    0% {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+    100% {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+/* --- 响应式设计 --- */
+@media (max-width: 768px) {
+    .header {
+        padding: 20px;
+        height: 100px;
+    }
+
+    .header h1 {
+        font-size: 24px;
+    }
+
+    .back-button-container {
+        padding: 12px 16px;
+    }
+
+    .form-container {
+        padding: 16px;
+    }
+
+    .form-section {
+        margin-bottom: 32px;
+    }
+
+    .form-section h2 {
+        font-size: 18px;
+    }
+
+    .input-group input {
+        padding: 10px 14px;
+    }
+
+    .btn {
+        width: 100%;
+        padding: 12px;
+    }
+
+    .message {
+        top: 10px;
+        right: 10px;
+        left: 10px;
+        max-width: none;
+        width: auto;
+    }
+}
+
+@media (max-width: 480px) {
+    .header {
+        padding: 16px;
+        height: 90px;
+    }
+
+    .header h1 {
+        font-size: 20px;
+    }
+
+    .header p {
+        font-size: 12px;
+    }
+
+    .back-button-container {
+        padding: 8px 12px;
+    }
+
+    .form-container {
+        padding: 12px;
+    }
+
+    .form-section {
+        margin-bottom: 24px;
+    }
+
+    .form-section h2 {
+        font-size: 16px;
+    }
+
+    .input-group input {
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+
+    .btn {
+        padding: 10px;
+        font-size: 13px;
+    }
+}

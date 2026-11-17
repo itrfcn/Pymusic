@@ -5,7 +5,7 @@ import time
 from typing import List, Dict, Tuple
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, render_template, request, session, redirect, abort
+from flask import Flask, jsonify, render_template, request, session, redirect, abort
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 # 导入项目依赖
@@ -18,6 +18,7 @@ from apps.clean_history_data import register_cleanup_hook  # 历史数据清理�
 
 # 导入CORS支持
 from flask_cors import CORS
+from flask_wtf.csrf import CSRFProtect, CSRFError, generate_csrf
 
 
 # ======================== 防护扫描机制 ========================
@@ -176,19 +177,22 @@ def get_real_ip(request):
     Returns:
         str: 真实的IP地址
     """
-    # 宝塔面板等反向代理常用的头
-    real_ip = request.headers.get('X-Real-IP')
-    if real_ip:
-        return real_ip
-    
-    # 标准的X-Forwarded-For头（可能包含多个IP，取第一个）
-    x_forwarded_for = request.headers.get('X-Forwarded-For')
-    if x_forwarded_for:
-        # X-Forwarded-For可能包含多个代理IP，取第一个非空值
-        ips = [ip.strip() for ip in x_forwarded_for.split(',') if ip.strip()]
-        if ips:
-            return ips[0]
-    
+    # 只有部署在可信反向代理（如宝塔/Nginx）后面时才信任代理头，
+    # 否则客户端可以随意伪造这两个头绕过 IP 频率限制和黑名单。
+    if TRUST_PROXY_HEADERS:
+        # 宝塔面板等反向代理常用的头
+        real_ip = request.headers.get('X-Real-IP')
+        if real_ip:
+            return real_ip
+
+        # 标准的X-Forwarded-For头（可能包含多个IP，取第一个）
+        x_forwarded_for = request.headers.get('X-Forwarded-For')
+        if x_forwarded_for:
+            # X-Forwarded-For可能包含多个代理IP，取第一个非空值
+            ips = [ip.strip() for ip in x_forwarded_for.split(',') if ip.strip()]
+            if ips:
+                return ips[0]
+
     # 回退到原始的remote_addr
     return request.remote_addr
 
@@ -229,6 +233,9 @@ ALLOWED_PAGES: List[str] = PUBLIC_PAGES + PROTECTED_PAGES
 ALLOWED_PARTIALS: List[str] = ALLOWED_PAGES
 # 页面片段名称验证正则表达式（允许字母、数字、短横线和下划线）
 PARTIAL_CHAR_PATTERN: re.Pattern = re.compile(r'^[a-zA-Z0-9\-_]+$')
+# 是否信任反向代理头（X-Real-IP / X-Forwarded-For）。
+# 直接对外暴露（无 Nginx/宝塔等代理）时必须保持 False，否则 IP 防护可被伪造头绕过。
+TRUST_PROXY_HEADERS: bool = current_config.TRUST_PROXY_HEADERS
 
 
 # ======================== 应用工厂函数 ========================
@@ -251,17 +258,20 @@ def create_app(config_name=None) -> Flask:
     app = Flask(__name__)
     
     # 配置ProxyFix中间件，支持反向代理环境下获取真实IP
-    # x_for=1: 信任第一个X-Forwarded-For头
-    # x_proto=1: 信任X-Forwarded-Proto头
-    # x_host=1: 信任X-Forwarded-Host头
-    # x_prefix=1: 信任X-Forwarded-Prefix头
-    app.wsgi_app = ProxyFix(
-        app.wsgi_app,
-        x_for=1,
-        x_proto=1,
-        x_host=1,
-        x_prefix=1
-    )
+    # 仅在 TRUST_PROXY_HEADERS=True 时启用，否则保留原始 remote_addr，
+    # 避免客户端伪造 X-Forwarded-For 绕过 IP 防护。
+    if current_config.TRUST_PROXY_HEADERS:
+        # x_for=1: 信任第一个X-Forwarded-For头
+        # x_proto=1: 信任X-Forwarded-Proto头
+        # x_host=1: 信任X-Forwarded-Host头
+        # x_prefix=1: 信任X-Forwarded-Prefix头
+        app.wsgi_app = ProxyFix(
+            app.wsgi_app,
+            x_for=1,
+            x_proto=1,
+            x_host=1,
+            x_prefix=1
+        )
     
     # 配置在反向代理环境下正确处理请求头
     app.config['TRAP_BAD_REQUEST_ERRORS'] = True
@@ -274,11 +284,14 @@ def create_app(config_name=None) -> Flask:
         temp_logger.error(f"配置加载失败: {str(e)}")
         raise
     
-    # 生产环境安全校验
-    if not app.debug and not app.testing and not app.config.get('SECRET_KEY'):
-        error_msg = "生产环境必须配置 SECRET_KEY（通过环境变量或配置文件）"
-        temp_logger.error(error_msg)
-        raise ValueError(error_msg)
+    # SECRET_KEY 安全校验：生产环境必须配置且不能是开发默认值
+    weak_keys = {'dev-secret-key-for-development', 'your-secret-key-here'}
+    secret_key = app.config.get('SECRET_KEY')
+    if not app.debug and not app.testing:
+        if not secret_key or secret_key in weak_keys:
+            error_msg = "生产环境必须通过 .env 配置强随机的 SECRET_KEY"
+            temp_logger.error(error_msg)
+            raise ValueError(error_msg)
     
     # 2. 配置日志系统
     temp_logger.info("正在配置日志系统...")
@@ -316,7 +329,25 @@ def create_app(config_name=None) -> Flask:
         # 配置CORS，允许来自localhost:3006的跨域请求
         CORS(app, origins=['http://localhost:3006'], supports_credentials=True)
         app.logger.info("CORS配置完成")
-        
+
+        # 启用全站 CSRF 防护（Flask-WTF）
+        # - token 通过 csrf_token cookie 下发，前端 csrf-guard.js 统一附加 X-CSRFToken 头
+        # - 管理后台（原生 JS 重写）同样走该机制，无豁免
+        csrf = CSRFProtect(app)
+        app.config['WTF_CSRF_TIME_LIMIT'] = None  # token 随 session 生存，避免 SPA 长驻后过期
+
+        @app.errorhandler(CSRFError)
+        def csrf_error_handler(e):
+            app.logger.warning(f"CSRF 校验失败: {e.description} - {get_real_ip(request)} {request.path}")
+            return jsonify({'message': '页面已过期，请刷新后重试'}), 400
+
+        @app.after_request
+        def set_csrf_cookie(response):
+            """每个响应下发 CSRF token cookie，供前端脚本读取。"""
+            response.set_cookie('csrf_token', generate_csrf(), httponly=False,
+                                samesite='Lax', path='/')
+            return response
+
         # 注册蓝图
         app.register_blueprint(music, url_prefix='/music')  # 音乐相关API路由
         app.register_blueprint(user, url_prefix='/user')    # 用户相关API路由

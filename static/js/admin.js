@@ -1,0 +1,556 @@
+/* 音悦台管理系统 —— 原生 JS 实现（替代丢失源码的 Vue 版本）
+   依赖后端 API：
+   - POST /admin/login | /admin/logout | GET /admin/me | PUT /admin/profile
+   - GET/POST /admin/users | GET/PUT/DELETE /admin/users/<id> | PUT ban/unban/set_admin | POST remove-admin
+   - GET /admin/playlists | PUT/DELETE /admin/playlists/<id>
+   - GET /analytics/dashboard
+*/
+(function () {
+    'use strict';
+
+    var $ = function (sel) { return document.querySelector(sel); };
+    var $$ = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+
+    /* ---------- 基础工具 ---------- */
+
+    function escHtml(v) {
+        if (v === null || v === undefined) return '';
+        return String(v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtTime(s) {
+        if (!s) return '-';
+        /* 后端 datetime 经 jsonify 序列化为 RFC 格式，统一转成本地 YYYY-MM-DD HH:mm:ss */
+        var d = new Date(s);
+        if (isNaN(d.getTime())) return String(s).slice(0, 19);
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+            p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    }
+
+    var toastTimer = null;
+    function toast(msg, type) {
+        var el = $('#toast');
+        el.textContent = msg;
+        el.className = 'toast ' + (type || '');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 2600);
+    }
+
+    /* ---------- API 封装 ---------- */
+
+    function api(method, url, body) {
+        var opts = { method: method, headers: {} };
+        if (body !== undefined) {
+            opts.headers['Content-Type'] = 'application/json';
+            opts.body = JSON.stringify(body);
+        }
+        return fetch(url, opts).then(function (resp) {
+            return resp.json().catch(function () { return {}; }).then(function (data) {
+                if (resp.status === 401) {
+                    showLogin();
+                    var err = new Error((data && (data.msg || data.message)) || '未登录');
+                    err.handled = true;
+                    throw err;
+                }
+                if (!resp.ok) {
+                    err = new Error((data && (data.msg || data.message)) || ('请求失败 ' + resp.status));
+                    err.handled = true;
+                    throw err;
+                }
+                return data;
+            });
+        });
+    }
+
+    /* ---------- 视图切换 ---------- */
+
+    var VIEW_TITLES = { dashboard: '仪表盘', users: '用户管理', playlists: '歌单管理', settings: '账号设置' };
+    var currentView = 'dashboard';
+
+    function showLogin() {
+        $('#app-view').classList.add('hidden');
+        $('#login-view').classList.remove('hidden');
+    }
+
+    function showApp() {
+        $('#login-view').classList.add('hidden');
+        $('#app-view').classList.remove('hidden');
+        switchView(currentView);
+    }
+
+    function switchView(name) {
+        currentView = name;
+        $$('#side-menu .menu-item').forEach(function (el) {
+            el.classList.toggle('active', el.dataset.view === name);
+        });
+        $$('.view').forEach(function (el) {
+            el.classList.toggle('hidden', el.dataset.view !== name);
+        });
+        $('#view-title').textContent = VIEW_TITLES[name] || '';
+        if (name === 'dashboard') loadDashboard();
+        if (name === 'users') loadUsers();
+        if (name === 'playlists') loadPlaylists();
+        if (name === 'settings') loadSettings();
+    }
+
+    /* ---------- 登录 / 登出 ---------- */
+
+    $('#login-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var btn = $('#login-submit');
+        var errEl = $('#login-error');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = '登录中…';
+        api('POST', '/admin/login', {
+            username: $('#login-username').value.trim(),
+            password: $('#login-password').value
+        }).then(function () {
+            $('#login-password').value = '';
+            return loadMe();
+        }).then(function () {
+            showApp();
+        }).catch(function (err) {
+            if (!err.handled) {
+                errEl.textContent = '登录失败，请稍后重试';
+            } else {
+                errEl.textContent = err.message || '登录失败';
+            }
+            errEl.classList.remove('hidden');
+        }).then(function () {
+            btn.disabled = false;
+            btn.textContent = '登 录';
+        });
+    });
+
+    $('#logout-btn').addEventListener('click', function () {
+        api('POST', '/admin/logout').catch(function () {}).then(function () {
+            showLogin();
+        });
+    });
+
+    var currentAdminId = null;
+
+    function loadMe() {
+        return api('GET', '/admin/me').then(function (resp) {
+            var d = (resp && resp.data) || {};
+            currentAdminId = d.id || null;
+            $('#admin-name').textContent = '管理员：' + (d.username || '');
+            $('#setting-username').value = d.username || '';
+            return d;
+        });
+    }
+
+    /* ---------- 通用弹窗 ---------- */
+
+    var modalOkHandler = null;
+
+    function openModal(title, bodyHtml, okText, onOk) {
+        $('#modal-title').textContent = title;
+        $('#modal-body').innerHTML = bodyHtml;
+        $('#modal-ok').textContent = okText || '确定';
+        modalOkHandler = onOk || null;
+        $('#modal-mask').classList.remove('hidden');
+    }
+
+    function closeModal() {
+        $('#modal-mask').classList.add('hidden');
+        $('#modal-body').innerHTML = '';
+        modalOkHandler = null;
+        $('#modal-ok').className = 'btn btn-primary';
+    }
+
+    $('#modal-close').addEventListener('click', closeModal);
+    $('#modal-cancel').addEventListener('click', closeModal);
+    $('#modal-mask').addEventListener('click', function (e) {
+        if (e.target === $('#modal-mask')) closeModal();
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') closeModal();
+    });
+
+    $('#modal-ok').addEventListener('click', function () {
+        if (modalOkHandler) modalOkHandler();
+    });
+
+    function confirmAction(title, text, onOk, danger) {
+        var okBtn = $('#modal-ok');
+        okBtn.className = danger ? 'btn btn-danger' : 'btn btn-primary';
+        openModal(title, '<p class="confirm-text">' + text + '</p>', '确定', onOk);
+    }
+
+    function fieldHtml(label, id, type, value) {
+        return '<label class="field"><span>' + escHtml(label) + '</span>' +
+            '<input class="input" type="' + type + '" id="' + id + '" value="' + escHtml(value) + '"></label>';
+    }
+
+    /* ---------- 仪表盘 ---------- */
+
+    function barChart(container, dataObj) {
+        var entries = Object.keys(dataObj || {}).map(function (k) { return [k, dataObj[k]]; });
+        if (!entries.length) {
+            container.innerHTML = '<div class="empty-tip" style="padding:20px 0">暂无数据</div>';
+            return;
+        }
+        var max = Math.max.apply(null, entries.map(function (e) { return e[1]; })) || 1;
+        container.innerHTML = entries.map(function (e) {
+            var h = Math.round((e[1] / max) * 90) + 4;
+            return '<div class="bar-col" title="' + escHtml(e[0]) + '：' + e[1] + '">' +
+                '<span class="bar-val">' + e[1] + '</span>' +
+                '<div class="bar-fill" style="height:' + h + 'px"></div>' +
+                '<span class="bar-label">' + escHtml(String(e[0]).slice(5)) + '</span></div>';
+        }).join('');
+    }
+
+    function rankList(container, entries) {
+        if (!entries.length) {
+            container.innerHTML = '<li class="empty">暂无数据</li>';
+            return;
+        }
+        container.innerHTML = entries.map(function (e) {
+            return '<li><span class="k" title="' + escHtml(e[0]) + '">' + escHtml(e[0]) + '</span>' +
+                '<span class="v">' + e[1] + '</span></li>';
+        }).join('');
+    }
+
+    function loadDashboard() {
+        api('GET', '/analytics/dashboard').then(function (resp) {
+            var d = (resp && resp.data) || {};
+            $('#stat-users').textContent = d.total_users != null ? d.total_users : '–';
+            $('#stat-visits').textContent = d.total_visits != null ? d.total_visits : '–';
+            $('#stat-ips').textContent = d.total_ips != null ? d.total_ips : '–';
+            barChart($('#chart-growth'), d.user_growth);
+            barChart($('#chart-visits'), d.daily_visits);
+            rankList($('#rank-paths'), Object.keys(d.top_paths || {}).map(function (k) { return [k, d.top_paths[k]]; }));
+            rankList($('#rank-ips'), Object.keys(d.top_ips || {}).map(function (k) { return [k, d.top_ips[k]]; }));
+        }).catch(function (err) {
+            if (!err.handled) toast('仪表盘数据加载失败', 'error');
+        });
+    }
+
+    /* ---------- 用户管理 ---------- */
+
+    var userState = { current: 1, size: 10 };
+
+    function loadUsers() {
+        var f = [];
+        var name = $('#user-filter-name').value.trim();
+        var status = $('#user-filter-status').value;
+        var admin = $('#user-filter-admin').value;
+        if (name) f.push('username=' + encodeURIComponent(name));
+        if (status !== '') f.push('status=' + status);
+        if (admin !== '') f.push('is_admin=' + admin);
+        var url = '/admin/users?current=' + userState.current + '&size=' + userState.size + (f.length ? '&' + f.join('&') : '');
+        api('GET', url).then(function (resp) {
+            renderUsers((resp.data && resp.data.records) || []);
+            renderPagination('#users-pagination', resp.data, function (page) {
+                userState.current = page;
+                loadUsers();
+            });
+        }).catch(function (err) {
+            if (!err.handled) toast('用户列表加载失败', 'error');
+        });
+    }
+
+    function renderUsers(records) {
+        var tbody = $('#users-table tbody');
+        var empty = $('#users-table').parentElement.querySelector('.empty-tip');
+        if (!records.length) {
+            tbody.innerHTML = '';
+            empty.classList.remove('hidden');
+            return;
+        }
+        empty.classList.add('hidden');
+        tbody.innerHTML = records.map(function (u) {
+            var statusTag = u.status === 1
+                ? '<span class="tag tag-ban">已封禁</span>'
+                : '<span class="tag tag-ok">正常</span>';
+            var adminTag = u.is_admin
+                ? '<span class="tag tag-admin">管理员</span>'
+                : '<span class="tag">用户</span>';
+            var isSelf = u.id === currentAdminId;
+            var actions = ['<button class="btn btn-ghost btn-sm" data-act="edit" data-id="' + u.id + '">编辑</button>'];
+            if (isSelf) {
+                actions.push('<span class="tag">当前账号</span>');
+            } else {
+                actions.push(u.status === 1
+                    ? '<button class="btn btn-ghost btn-sm" data-act="unban" data-id="' + u.id + '">解封</button>'
+                    : '<button class="btn btn-danger btn-sm" data-act="ban" data-id="' + u.id + '">封禁</button>');
+                actions.push(u.is_admin
+                    ? '<button class="btn btn-ghost btn-sm" data-act="remove-admin" data-id="' + u.id + '">撤管理员</button>'
+                    : '<button class="btn btn-ghost btn-sm" data-act="set-admin" data-id="' + u.id + '">设管理员</button>');
+                actions.push('<button class="btn btn-danger btn-sm" data-act="delete" data-id="' + u.id + '" data-name="' + escHtml(u.username) + '">删除</button>');
+            }
+            return '<tr>' +
+                '<td>' + u.id + '</td>' +
+                '<td>' + escHtml(u.username) + '</td>' +
+                '<td>' + escHtml(u.netease_user_id || '-') + '</td>' +
+                '<td>' + statusTag + '</td>' +
+                '<td>' + adminTag + '</td>' +
+                '<td>' + escHtml(fmtTime(u.create_time)) + '</td>' +
+                '<td><div class="cell-actions">' + actions.join('') + '</div></td>' +
+                '</tr>';
+        }).join('');
+    }
+
+    /* 统一操作：请求成功后按当前视图刷新 */
+    function runAction(method, url, payload, successMsg) {
+        return api(method, url, payload).then(function () {
+            toast(successMsg, 'success');
+            closeModal();
+            if (currentView === 'users') loadUsers();
+            if (currentView === 'playlists') loadPlaylists();
+        }).catch(function (err) {
+            if (!err.handled) toast(err.message || '操作失败', 'error');
+        });
+    }
+
+    $('#users-table tbody').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        var act = btn.dataset.act;
+        var id = parseInt(btn.dataset.id, 10);
+
+        if (act === 'edit') { openUserEdit(id); return; }
+        if (act === 'ban') {
+            confirmAction('封禁用户', '确定封禁该用户吗？封禁后其将无法登录。', function () {
+                runAction('PUT', '/admin/users/' + id + '/ban', null, '用户已封禁');
+            }, true);
+        } else if (act === 'unban') {
+            confirmAction('解封用户', '确定解封该用户吗？', function () {
+                runAction('PUT', '/admin/users/' + id + '/unban', null, '用户已解封');
+            });
+        } else if (act === 'set-admin') {
+            confirmAction('设置管理员', '确定将该用户设为管理员吗？', function () {
+                runAction('PUT', '/admin/users/' + id + '/set_admin', null, '已设为管理员');
+            });
+        } else if (act === 'remove-admin') {
+            confirmAction('撤销管理员', '确定撤销该用户的管理员权限吗？', function () {
+                runAction('POST', '/admin/users/' + id + '/remove-admin', null, '已撤销管理员权限');
+            });
+        } else if (act === 'delete') {
+            confirmAction('删除用户', '确定删除用户「' + escHtml(btn.dataset.name) + '」吗？其歌单也会一并删除，此操作不可恢复！', function () {
+                runAction('DELETE', '/admin/users/' + id, null, '用户已删除');
+            }, true);
+        }
+    });
+
+    $('#user-search-btn').addEventListener('click', function () {
+        userState.current = 1;
+        loadUsers();
+    });
+
+    $('#user-create-btn').addEventListener('click', function () {
+        var body =
+            fieldHtml('用户名', 'nu-username', 'text', '') +
+            fieldHtml('密码（至少8位）', 'nu-password', 'password', '') +
+            fieldHtml('网易云用户ID（可空）', 'nu-netease', 'text', '') +
+            fieldHtml('设为管理员（0 否 / 1 是）', 'nu-admin', 'text', '0');
+        openModal('新建用户', body, '创建', function () {
+            var username = $('#nu-username').value.trim();
+            var password = $('#nu-password').value;
+            if (!username) { toast('用户名不能为空', 'error'); return; }
+            if (password.length < 8) { toast('密码至少8位', 'error'); return; }
+            var payload = {
+                username: username,
+                password: password,
+                is_admin: parseInt($('#nu-admin').value, 10) === 1 ? 1 : 0
+            };
+            var netease = $('#nu-netease').value.trim();
+            if (netease) payload.netease_user_id = netease;
+            api('POST', '/admin/users', payload).then(function () {
+                toast('用户创建成功', 'success');
+                closeModal();
+                loadUsers();
+            }).catch(function (err) {
+                if (!err.handled) toast(err.message || '创建失败', 'error');
+            });
+        });
+    });
+
+    function openUserEdit(id) {
+        api('GET', '/admin/users/' + id).then(function (resp) {
+            var u = (resp.data && (resp.data.user || resp.data)) || {};
+            var body =
+                fieldHtml('用户名', 'eu-username', 'text', u.username || '') +
+                fieldHtml('网易云用户ID', 'eu-netease', 'text', u.netease_user_id || '') +
+                fieldHtml('状态（0 正常 / 1 封禁）', 'eu-status', 'text', u.status != null ? u.status : 0) +
+                fieldHtml('管理员（0 否 / 1 是）', 'eu-admin', 'text', u.is_admin != null ? u.is_admin : 0) +
+                fieldHtml('重置密码（留空不修改）', 'eu-password', 'password', '');
+            openModal('编辑用户 #' + id, body, '保存', function () {
+                var payload = {};
+                var username = $('#eu-username').value.trim();
+                var status = $('#eu-status').value.trim();
+                var admin = $('#eu-admin').value.trim();
+                var password = $('#eu-password').value;
+                var netease = $('#eu-netease').value.trim();
+                if (!username) { toast('用户名不能为空', 'error'); return; }
+                if (username !== u.username) payload.username = username;
+                if (netease !== String(u.netease_user_id || '')) payload.netease_user_id = netease;
+                if (status !== '' && parseInt(status, 10) !== u.status) payload.status = parseInt(status, 10);
+                if (admin !== '' && parseInt(admin, 10) !== u.is_admin) payload.is_admin = parseInt(admin, 10);
+                if (password) {
+                    if (password.length < 8) { toast('密码至少8位', 'error'); return; }
+                    payload.password = password;
+                }
+                if (!Object.keys(payload).length) { toast('没有修改任何字段'); return; }
+                runAction('PUT', '/admin/users/' + id, payload, '用户信息已更新');
+            });
+        }).catch(function (err) {
+            if (!err.handled) toast('获取用户详情失败', 'error');
+        });
+    }
+
+    /* ---------- 歌单管理 ---------- */
+
+    var plState = { current: 1, size: 10 };
+    var plCache = [];
+
+    function loadPlaylists() {
+        var f = [];
+        var name = $('#pl-filter-name').value.trim();
+        var user = $('#pl-filter-user').value.trim();
+        if (name) f.push('name=' + encodeURIComponent(name));
+        if (user) f.push('username=' + encodeURIComponent(user));
+        api('GET', '/admin/playlists?current=' + plState.current + '&size=' + plState.size + (f.length ? '&' + f.join('&') : ''))
+            .then(function (resp) {
+                plCache = (resp.data && resp.data.records) || [];
+                renderPlaylists(plCache);
+                renderPagination('#playlists-pagination', resp.data, function (page) {
+                    plState.current = page;
+                    loadPlaylists();
+                });
+            }).catch(function (err) {
+                if (!err.handled) toast('歌单列表加载失败', 'error');
+            });
+    }
+
+    function renderPlaylists(records) {
+        var tbody = $('#playlists-table tbody');
+        var empty = $('#playlists-table').parentElement.querySelector('.empty-tip');
+        if (!records.length) {
+            tbody.innerHTML = '';
+            empty.classList.remove('hidden');
+            return;
+        }
+        empty.classList.add('hidden');
+        tbody.innerHTML = records.map(function (p) {
+            return '<tr>' +
+                '<td>' + (p.playlist_id || p.id) + '</td>' +
+                '<td>' + escHtml(p.name) + '</td>' +
+                '<td>' + escHtml(p.username || '-') + '</td>' +
+                '<td>' + (p.song_count != null ? p.song_count : '-') + '</td>' +
+                '<td>' + escHtml(fmtTime(p.create_time)) + '</td>' +
+                '<td><div class="cell-actions">' +
+                '<button class="btn btn-ghost btn-sm" data-act="pl-edit" data-id="' + (p.playlist_id || p.id) + '">编辑</button>' +
+                '<button class="btn btn-danger btn-sm" data-act="pl-del" data-id="' + (p.playlist_id || p.id) + '" data-name="' + escHtml(p.name) + '">删除</button>' +
+                '</div></td></tr>';
+        }).join('');
+    }
+
+    $('#playlists-table tbody').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        var id = parseInt(btn.dataset.id, 10);
+        if (btn.dataset.act === 'pl-del') {
+            confirmAction('删除歌单', '确定删除歌单「' + escHtml(btn.dataset.name) + '」吗？此操作不可恢复！', function () {
+                runAction('DELETE', '/admin/playlists/' + id, null, '歌单已删除');
+            }, true);
+        } else if (btn.dataset.act === 'pl-edit') {
+            openPlaylistEdit(id);
+        }
+    });
+
+    function openPlaylistEdit(id) {
+        var row = null;
+        for (var i = 0; i < plCache.length; i++) {
+            if ((plCache[i].playlist_id || plCache[i].id) === id) { row = plCache[i]; break; }
+        }
+        var body =
+            fieldHtml('歌单名称', 'ep-name', 'text', row ? row.name : '') +
+            fieldHtml('封面URL（可空）', 'ep-cover', 'text', row ? (row.cover_url || '') : '') +
+            '<label class="field"><span>描述（可空）</span>' +
+            '<textarea class="input" id="ep-desc" rows="4">' + escHtml(row ? (row.description || '') : '') + '</textarea></label>';
+        openModal('编辑歌单 #' + id, body, '保存', function () {
+            var name = $('#ep-name').value.trim();
+            if (!name) { toast('歌单名称不能为空', 'error'); return; }
+            runAction('PUT', '/admin/playlists/' + id, {
+                name: name,
+                cover_url: $('#ep-cover').value.trim(),
+                description: $('#ep-desc').value
+            }, '歌单信息已更新');
+        });
+    }
+
+    $('#pl-search-btn').addEventListener('click', function () {
+        plState.current = 1;
+        loadPlaylists();
+    });
+
+    /* ---------- 账号设置 ---------- */
+
+    function loadSettings() {
+        loadMe().catch(function () {});
+    }
+
+    $('#setting-save').addEventListener('click', function () {
+        var username = $('#setting-username').value.trim();
+        var password = $('#setting-password').value;
+        var password2 = $('#setting-password2').value;
+        var payload = {};
+        if (username) payload.username = username;
+        if (password) {
+            if (password.length < 8) { toast('密码至少8位', 'error'); return; }
+            if (password !== password2) { toast('两次输入的密码不一致', 'error'); return; }
+            payload.password = password;
+        }
+        if (!Object.keys(payload).length) { toast('请至少填写一项修改'); return; }
+        api('PUT', '/admin/profile', payload).then(function () {
+            toast('保存成功，下次登录生效', 'success');
+            $('#setting-password').value = '';
+            $('#setting-password2').value = '';
+            return loadMe();
+        }).catch(function (err) {
+            if (!err.handled) toast(err.message || '保存失败', 'error');
+        });
+    });
+
+    /* ---------- 分页 ---------- */
+
+    function renderPagination(sel, data, onPage) {
+        var el = $(sel);
+        data = data || {};
+        var pages = data.pages || 1;
+        var current = data.current || 1;
+        var total = data.total || 0;
+        if (pages <= 1 && total === 0) { el.innerHTML = ''; return; }
+        el.innerHTML =
+            '<button class="btn btn-ghost btn-sm" data-page="prev" ' + (current <= 1 ? 'disabled' : '') + '>上一页</button>' +
+            '<span class="page-info">第 ' + current + ' / ' + pages + ' 页，共 ' + total + ' 条</span>' +
+            '<button class="btn btn-ghost btn-sm" data-page="next" ' + (current >= pages ? 'disabled' : '') + '>下一页</button>';
+        el.querySelectorAll('button[data-page]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (btn.disabled) return;
+                onPage(btn.dataset.page === 'prev' ? current - 1 : current + 1);
+            });
+        });
+    }
+
+    /* ---------- 侧边菜单 ---------- */
+
+    $('#side-menu').addEventListener('click', function (e) {
+        var item = e.target.closest('.menu-item');
+        if (item) switchView(item.dataset.view);
+    });
+
+    /* ---------- 启动：检查会话 ---------- */
+
+    loadMe().then(function () {
+        showApp();
+    }).catch(function () {
+        /* 401 已由 api() 切到登录界面 */
+    });
+})();

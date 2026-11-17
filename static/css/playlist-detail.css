@@ -1,0 +1,779 @@
+/* 样式来源：templates/partials/playlist_detail.html */
+/* 歌单详情页样式 */
+:root {
+  --primary-color: var(--color-primary);
+  --text-primary: var(--color-text);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
+  --background-light: var(--color-surface);
+  --background-white: var(--color-bg);
+  --border-color: var(--color-border);
+  --pl-shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.3);
+  --pl-shadow-md: 0 4px 8px rgba(0, 0, 0, 0.4);
+  --border-radius: 8px;
+  --transition: all 0.3s ease;
+}
+
+.pl-detail-container {
+  padding: 24px;
+  background-color: var(--background-white);
+  border-radius: var(--border-radius);
+  box-shadow: var(--pl-shadow-sm);
+  min-height: calc(100vh - 140px);
+}
+
+.pl-header {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 32px;
+  align-items: flex-start;
+}
+
+.pl-cover {
+  width: 200px;
+  height: 200px;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  box-shadow: var(--pl-shadow-md);
+  flex-shrink: 0;
+  background-color: var(--color-surface);
+  position: relative;
+  border: 1px solid var(--border-color);
+}
+
+.pl-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: var(--transition);
+}
+
+.pl-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pl-title {
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 8px 0;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-play-count {
+  font-size: 14px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  display: inline-block;
+}
+
+.pl-description {
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+  margin-bottom: 16px;
+  max-height: 64px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.pl-meta {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 20px;
+}
+
+.pl-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.pl-actions .btn {
+  padding: 8px 20px;
+  font-size: 14px;
+  border-radius: 20px;
+  transition: var(--transition);
+  font-weight: 500;
+}
+
+.pl-actions .btn-primary {
+  background-color: var(--primary-color);
+  color: var(--color-text);
+  border: none;
+}
+
+.pl-actions .btn-primary:hover {
+  background-color: var(--color-success);
+  transform: translateY(-1px);
+}
+
+.pl-actions .btn-secondary {
+  background-color: var(--color-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.pl-actions .btn-secondary:hover {
+  background-color: var(--color-surface-light);
+  border-color: var(--primary-color);
+  transform: translateY(-1px);
+}
+
+/* 歌曲列表样式 */
+.pl-songs-section {
+  margin-top: 32px;
+}
+
+.pl-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pl-section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.pl-total-songs {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.pl-empty-songs {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-muted);
+}
+
+.pl-songs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.pl-songs-table thead {
+  background-color: var(--color-surface);
+}
+
+.pl-songs-table th {
+  padding: 12px 16px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.pl-songs-table th:first-child {
+  width: 80px;
+}
+
+.pl-songs-table th:nth-child(2) {
+  width: 30%;
+}
+
+.pl-songs-table th:nth-child(5) {
+  width: 100px;
+}
+
+.pl-songs-table th:last-child {
+  width: 100px;
+  text-align: right;
+}
+
+.pl-songs-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  transition: var(--transition);
+}
+
+.pl-songs-table tr:hover {
+  background-color: var(--color-surface);
+}
+
+.pl-col-index {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-col-title .pl-song-name {
+  color: var(--text-primary);
+  font-weight: 500;
+  display: block;
+}
+
+.pl-col-artist, .pl-col-album {
+  color: var(--text-secondary);
+}
+
+.pl-col-time {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.pl-col-action {
+  text-align: right;
+  opacity: 0;
+  transition: var(--transition);
+}
+
+.pl-songs-table tr:hover .pl-col-action {
+  opacity: 1;
+}
+
+.pl-songs-table th.pl-col-action {
+  opacity: 1 !important; 
+}
+
+.pl-btn-play-song, .pl-btn-remove-song {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 16px;
+  padding: 4px 8px;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: var(--transition);
+}
+
+.pl-btn-play-song:hover, .pl-btn-remove-song:hover {
+  color: var(--text-primary);
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+/* 模态框样式 */
+.pl-modal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  z-index: 9999; /* 提高z-index确保在最顶层 */
+  justify-content: center;
+  align-items: center;
+  animation: fadeIn 0.2s ease;
+  /* 确保弹窗在所有元素之上 */
+  pointer-events: auto;
+}
+
+.pl-modal-content {
+  background-color: var(--color-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  width: 90%;
+  max-width: 500px;
+  /* 高度自适应：不设置固定高度，由内容决定 */
+  min-height: 100px; /* 设置最小高度避免内容过少时显示异常 */
+  max-height: 80vh; /* 只限制最大高度，防止超出视口 */
+  height: auto; /* 明确设置高度为自动 */
+  /* 可滚动，滚动条沿用全局细滚动条样式 */
+  overflow-y: auto;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  animation: slideIn 0.3s ease;
+  padding-bottom: 20px; /* 增加底部内边距 */
+
+  /* 确保内容不被底部播放器遮挡 */
+  margin-bottom: 20px;
+}
+
+/* 移动端特殊适配 */
+@media (max-width: 480px) {
+  .pl-modal {
+    padding: 20px 0;
+    /* 调整移动设备上的对齐方式，使弹窗向上移动 */
+    align-items: flex-start;
+    margin-top: 20px;
+  }
+
+  .pl-modal-content {
+    width: 95%;
+    max-height: 70vh; /* 移动设备上限制最大高度 */
+    margin-bottom: 100px; /* 为底部播放器留出充足空间 */
+  }
+}
+
+.pl-modal-header {
+  padding: 20px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.pl-modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.close-modal-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: var(--transition);
+  padding: 4px;
+  line-height: 1;
+}
+
+.close-modal-btn:hover {
+  color: var(--text-primary);
+}
+
+.pl-modal-body {
+  padding: 20px;
+}
+
+.pl-modal-footer {
+  padding: 16px 20px;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+/* 表单样式 */
+.pl-form-group {
+  margin-bottom: 20px;
+}
+
+.pl-form-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.pl-form-input, .pl-form-textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  transition: var(--transition);
+  box-sizing: border-box;
+  background-color: var(--color-surface);
+  color: var(--text-primary);
+}
+
+.pl-form-input:focus, .pl-form-textarea:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(49, 194, 124, 0.1);
+}
+
+.pl-form-textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+/* 封面上传样式 */
+.cover-upload-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  border: 2px dashed var(--border-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: var(--transition);
+  margin-bottom: 20px;
+  background-color: var(--color-surface);
+}
+
+.cover-upload-container:hover {
+  border-color: var(--primary-color);
+  background-color: rgba(49, 194, 124, 0.05);
+}
+
+.cover-preview {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  margin-bottom: 12px;
+  border-radius: var(--border-radius);
+  overflow: hidden;
+  background-color: var(--color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+}
+
+.cover-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-preview i {
+  font-size: 32px;
+  color: var(--text-muted);
+}
+
+.cover-preview span {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.cover-input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* 搜索栏样式 */
+.pl-search-container {
+  margin-bottom: 16px;
+}
+
+.pl-search-input {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  transition: var(--transition);
+  background-color: var(--color-surface);
+  color: var(--text-primary);
+}
+
+.pl-search-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(49, 194, 124, 0.1);
+  background-color: var(--color-text);
+}
+
+/* 搜索结果样式 */
+.pl-search-results {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.pl-search-result-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid var(--border-color);
+  transition: var(--transition);
+}
+
+.pl-search-result-item:hover {
+  background-color: var(--color-surface);
+}
+
+.pl-song-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pl-song-info .pl-song-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-song-info .pl-song-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 按钮样式 */
+.btn {
+  padding: 8px 16px;
+  border-radius: var(--border-radius);
+  font-size: 14px;
+  cursor: pointer;
+  transition: var(--transition);
+  border: none;
+  font-weight: 500;
+}
+
+.btn-primary {
+  background-color: var(--primary-color);
+  color: var(--color-text);
+}
+
+.btn-primary:hover {
+  background-color: var(--color-success);
+}
+
+.btn-secondary {
+  background-color: var(--text-muted);
+  color: var(--color-text);
+}
+
+.btn-secondary:hover {
+  background-color: var(--color-text-muted);
+}
+
+.btn-danger {
+  background-color: var(--color-error);
+  color: var(--color-text);
+}
+
+.btn-danger:hover {
+  background-color: var(--color-error);
+}
+
+.btn-outline {
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.btn-outline:hover {
+  background-color: var(--color-surface);
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+/* 动画效果 */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .pl-header {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 16px;
+  }
+
+  .pl-cover {
+    width: 150px;
+    height: 150px;
+  }
+
+  .pl-title {
+    font-size: 24px;
+  }
+
+  .pl-meta {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .pl-actions {
+    justify-content: center;
+  }
+
+  .pl-songs-table {
+    font-size: 13px;
+  }
+
+  .pl-songs-table th:nth-child(3),
+  .pl-songs-table th:nth-child(4),
+  .pl-songs-table td:nth-child(3),
+  .pl-songs-table td:nth-child(4) {
+    display: none;
+  }
+
+  .pl-modal-content {
+    width: 95%;
+    margin: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pl-detail-container {
+    padding: 16px;
+  }
+
+  .pl-cover {
+    width: 120px;
+    height: 120px;
+  }
+
+  .pl-title {
+    font-size: 20px;
+  }
+
+  .pl-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .pl-songs-table th,
+  .pl-songs-table td {
+    padding: 10px 8px;
+  }
+
+  .pl-songs-table th:nth-child(5),
+  .pl-songs-table td:nth-child(5) {
+    display: none;
+  }
+}
+
+/* Toast通知样式 */
+.toast {
+  position: fixed;
+  top: 20px;
+  right: -300px;
+  background-color: rgba(0, 0, 0, 0.8);
+  color: var(--color-text);
+  padding: 12px 20px;
+  border-radius: var(--border-radius);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: var(--transition);
+  min-width: 200px;
+}
+
+.toast.show {
+  right: 20px;
+}
+
+.toast.error {
+  background-color: var(--color-error);
+}
+
+.toast i {
+  font-size: 16px;
+}
+
+/* 封面上传动画 */
+.cover-preview:hover img {
+  transform: scale(1.05);
+}
+
+/* 骨架屏动画 */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-text) 25%, var(--color-text) 50%, var(--color-text) 75%);
+  background-size: 200% 100%;
+  animation: pulse 1.5s infinite;
+}
+
+/* 封面覆盖层样式 */
+.pl-cover-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: var(--transition);
+  cursor: pointer;
+}
+
+.pl-cover:hover .pl-cover-overlay {
+  opacity: 1;
+}
+
+.pl-cover-overlay i {
+  font-size: 36px;
+  color: var(--color-text);
+  transform: scale(0.8);
+  transition: var(--transition);
+}
+
+.pl-cover:hover .pl-cover-overlay i {
+  transform: scale(1);
+}
+
+/* 歌单标题容器样式 */
+.pl-title-container {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.pl-play-count {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.pl-play-count i {
+  margin-right: 4px;
+}
+
+/* 用户信息样式 */
+.pl-user-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-user-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.pl-username {
+  font-size: 13px;
+  color: var(--text-primary);
+}

@@ -1,0 +1,604 @@
+/* 样式来源：templates/partials/doc-163.html */
+/* 网易云音乐解析器样式隔离 - 避免与全局样式冲突 */
+
+/* 配色直接继承 main.css 的全局令牌，避免局部配色漂移 */
+.wy-music-parser {
+    --color-background: var(--color-bg); /* 页面背景 */
+    --spacing-sm: 8px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 32px;
+    --border-radius-sm: 4px;
+    --border-radius-md: 8px;
+    --border-radius-lg: 12px;
+    --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.2);
+    --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.3);
+    --transition-normal: all 0.3s ease;
+}
+
+/* 样式隔离 - 确保元素不受外部样式过大影响，但保持基本渲染 */
+.wy-music-parser {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    position: relative;
+    z-index: 1;
+}
+
+/* 对容器内元素应用合理的样式重置 */
+.wy-music-parser > * {
+    box-sizing: border-box;
+}
+
+/* 确保wy-playlist-header和playlist-info能正常显示 */
+.wy-music-parser .wy-playlist-header {
+    display: flex !important;
+}
+
+.wy-music-parser .playlist-info {
+    display: block !important;
+    flex: 1 !important;
+}
+
+/* 更合理的元素样式重置 */
+.wy-music-parser button,
+.wy-music-parser input,
+.wy-music-parser select {
+    /* 保留基本的元素特性 */
+    box-sizing: border-box !important;
+}
+
+/* 确保图片和伪元素能正常工作 */
+.wy-music-parser img {
+    /* 允许图片正常显示 */
+    max-width: 100% !important;
+    max-height: 100% !important;
+}
+
+/* 允许伪元素正常工作 */
+.wy-music-parser *:before,
+.wy-music-parser *:after {
+    content: "";
+}
+/* 移除禁止content的规则 */
+
+/* 重新定义基础样式 */
+.wy-music-parser {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    line-height: 1.6;
+}
+
+.wy-music-parser button {
+    cursor: pointer;
+}
+
+.wy-music-parser input,
+.wy-music-parser select {
+    background-color: var(--color-surface-light);
+    color: var(--color-text);
+}
+
+.wy-music-parser table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.wy-music-parser ul {
+    list-style: none;
+}
+
+/* 主容器样式 */
+.wy-music-parser {
+    max-width: 1000px;
+    margin: 0 auto;
+    background-color: var(--color-surface);
+    border-radius: var(--border-radius-lg);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+}
+
+/* 顶部标题区域 */
+.parser-header {
+    text-align: center;
+    padding: var(--spacing-xl) 0;
+    background: radial-gradient(circle at 50% 0%, var(--color-primary-ghost), transparent 70%);
+    color: var(--color-text);
+}
+
+.site-title {
+    font-size: 2.2rem;
+    margin-bottom: var(--spacing-sm);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.site-desc {
+    font-size: 1.1rem;
+    color: rgba(255, 255, 255, 0.9);
+}
+
+/* 解析方式选择器样式 */
+.parse-methods {
+    padding: var(--spacing-lg);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.section-title {
+    font-size: 1.4rem;
+    margin-bottom: var(--spacing-md);
+    color: var(--color-text);
+}
+
+.method-selector {
+    display: flex;
+    background-color: var(--color-surface-light);
+    border-radius: var(--border-radius-md);
+    overflow: hidden;
+}
+
+.method-tab {
+    flex: 1;
+    padding: var(--spacing-md);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+    color: var(--color-text-secondary);
+    transition: var(--transition-normal);
+}
+
+.method-tab:hover {
+    color: var(--color-text);
+    background-color: var(--color-surface-light);
+}
+
+.method-tab.active {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-light);
+    box-shadow: inset 0 0 0 1px rgba(94, 179, 240, 0.32);
+}
+
+/* 解析表单样式 */
+.parse-form {
+    padding: var(--spacing-lg);
+    border-bottom: 1px solid var(--color-border);
+}
+
+.input-section {
+    display: flex;
+    gap: var(--spacing-md);
+    align-items: center;
+}
+
+.input-group {
+    flex: 1;
+}
+
+#musicInput {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-md);
+    background-color: var(--color-surface-light);
+    color: var(--color-text);
+    font-size: 1rem;
+    transition: var(--transition-normal);
+}
+
+#musicInput:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(94, 179, 240, 0.2);
+}
+
+#qualitySelect {
+    padding: 12px 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-md);
+    background-color: var(--color-surface-light);
+    color: var(--color-text);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: var(--transition-normal);
+    min-width: 150px;
+}
+
+#qualitySelect:focus {
+    outline: none;
+    border-color: var(--color-primary);
+}
+
+#parseButton {
+    padding: 12px 24px;
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    border: none;
+    border-radius: var(--border-radius-md);
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition-normal);
+}
+
+#parseButton:hover {
+    background-color: var(--color-primary-light);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-sm);
+}
+
+/* 结果容器样式 */
+.result-container {
+    padding: var(--spacing-lg);
+    min-height: 200px;
+}
+
+.initial-hint {
+    text-align: center;
+    padding: var(--spacing-xl) 0;
+    color: var(--color-text-secondary);
+}
+
+/* 歌曲结果样式 */
+.song-result {
+    animation: fadeIn 0.5s ease;
+}
+
+.song-content {
+    display: flex;
+    gap: var(--spacing-lg);
+    align-items: center;
+}
+
+.song-cover .cover-img {
+    width: 160px;
+    height: 160px;
+    border-radius: var(--border-radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    background-color: var(--color-surface-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.song-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.song-cover .cover-placeholder {
+    font-size: 48px;
+    color: var(--color-primary-light);
+}
+
+.song-info {
+    flex: 1;
+}
+
+.song-title {
+    font-size: 1.8rem;
+    margin-bottom: var(--spacing-sm);
+    color: var(--color-text);
+}
+
+.song-artist, .song-album {
+    color: var(--color-text-secondary);
+    margin-bottom: var(--spacing-sm);
+}
+
+.song-meta {
+    display: flex;
+    gap: var(--spacing-lg);
+    margin: var(--spacing-md) 0;
+}
+
+.meta-item {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    color: var(--color-text-secondary);
+}
+
+.song-actions {
+    display: flex;
+    gap: var(--spacing-md);
+}
+
+.play-button, .download-button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: var(--border-radius-md);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: var(--transition-normal);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.play-button {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.play-button:hover {
+    background-color: var(--color-primary-light);
+}
+
+.download-button {
+    background-color: var(--color-success);
+    color: var(--color-text);
+}
+
+.download-button:hover {
+    background-color: var(--color-success);
+    filter: brightness(1.08);
+}
+
+/* 歌单结果样式 */
+.playlist-result {
+    animation: fadeIn 0.5s ease;
+}
+
+.wy-playlist-header {
+    display: flex !important;
+    gap: 20px !important;
+    margin-bottom: 20px !important;
+    align-items: flex-start !important;
+    width: 100% !important;
+}
+
+.playlist-cover {
+    width: 180px;
+    height: 180px;
+    border-radius: var(--border-radius-md);
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+    background-color: var(--color-surface-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.playlist-cover img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.playlist-cover .cover-placeholder {
+    font-size: 48px;
+    color: var(--color-primary-light);
+}
+
+.playlist-info {
+    flex: 1;
+    display: flex !important;
+    flex-direction: column !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    min-width: 0; /* 防止flex子元素溢出 */
+}
+
+.playlist-info h2 {
+    font-size: 1.8rem;
+    margin-bottom: var(--spacing-md);
+}
+
+.playlist-info p {
+    color: var(--color-text-secondary);
+    margin-bottom: var(--spacing-sm);
+}
+
+.play-all-button {
+    padding: 10px 20px;
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    border: none;
+    border-radius: var(--border-radius-md);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: var(--transition-normal);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: var(--spacing-md);
+}
+
+.play-all-button:hover {
+    background-color: var(--color-primary-light);
+}
+
+/* 歌曲列表表格样式 */
+.tracks-container {
+    overflow-x: auto;
+}
+
+.tracks-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.tracks-table th,
+.tracks-table td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.tracks-table th {
+    background-color: var(--color-surface-light);
+    color: var(--color-text);
+    font-weight: 500;
+}
+
+.tracks-table tr:hover td {
+    background-color: rgba(94, 179, 240, 0.1);
+}
+
+.col-index {
+    width: 60px;
+    text-align: center;
+    color: var(--color-text-secondary);
+}
+
+.col-title {
+    color: var(--color-text);
+}
+
+.col-artist, .col-album {
+    color: var(--color-text-secondary);
+}
+
+.track-play-button {
+    background: none;
+    border: none;
+    color: var(--color-primary);
+    cursor: pointer;
+    font-size: 1.2rem;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition-normal);
+}
+
+.track-play-button:hover {
+    background-color: rgba(94, 179, 240, 0.2);
+}
+
+/* 支持格式区域 */
+.supported-formats {
+    padding: var(--spacing-lg);
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface-light);
+}
+
+.format-list {
+    list-style: none;
+    padding-left: var(--spacing-md);
+}
+
+.format-list li {
+    margin-bottom: var(--spacing-sm);
+    position: relative;
+    padding-left: 24px;
+    color: var(--color-text-secondary);
+}
+
+.format-list li::before {
+    content: '•';
+    color: var(--color-primary);
+    position: absolute;
+    left: 0;
+}
+
+/* 页脚样式 */
+.parser-footer {
+    padding: var(--spacing-lg);
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface-light);
+}
+
+.disclaimer {
+    font-size: 0.9rem;
+    color: var(--color-text-secondary);
+    text-align: center;
+}
+
+/* 状态显示样式 */
+.status-container {
+    text-align: center;
+}
+
+.loading {
+    color: var(--color-text-secondary);
+    font-size: 1.1rem;
+}
+
+.error {
+    color: var(--color-error);
+    font-size: 1.1rem;
+    padding: var(--spacing-md);
+    background-color: rgba(255, 77, 79, 0.1);
+    border-radius: var(--border-radius-md);
+}
+
+.play-status {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: rgba(30, 34, 40, 0.9);
+    padding: 12px 24px;
+    border-radius: 30px;
+    box-shadow: var(--shadow-md);
+    z-index: 1000;
+}
+
+.playing {
+    color: var(--color-text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 动画效果 */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* 响应式适配 */
+@media (max-width: 768px) {
+    .input-section {
+        flex-direction: column;
+    }
+
+    .input-group, #qualitySelect, #parseButton {
+        width: 100%;
+    }
+
+    .song-content, .wy-playlist-header {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .song-actions {
+        justify-content: center;
+        margin-top: var(--spacing-md);
+    }
+
+    .col-album {
+        display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .site-title {
+        font-size: 1.8rem;
+    }
+
+    .song-cover .cover-img, .playlist-cover {
+        width: 120px;
+        height: 120px;
+    }
+
+    .song-title, .playlist-info h2 {
+        font-size: 1.5rem;
+    }
+
+    .col-artist {
+        display: none;
+    }
+}

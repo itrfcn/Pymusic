@@ -3,28 +3,55 @@
 /* 1. Global Styles & Resets
 -------------------------------------------------- */
 :root {
-    /* Colors */
-    --color-primary: #6a11cb;
-    --color-primary-dark: #2575fc;
-    --color-background: #121212;
-    --color-surface: #1e1e1e;
-    --color-surface-light: #282828;
-    --color-text: #ffffff;
-    --color-text-secondary: #b3b3b3;
-    --color-border: #282828;
-    --color-shadow: rgba(0, 0, 0, 0.5);
-    --color-success: #1db954;
-    --color-error: #f44336;
+    color-scheme: dark;
+
+    /* ---------- 色板 ----------
+       冷中性深色 + 单一浅蓝主色。层级靠明度区分，不再依赖彩色渐变。 */
+    /* 背景：由深到浅的三层 */
+    --color-bg-deep: #0a0d12;           /* 侧边栏、最底层 */
+    --color-bg: #0e1217;                /* 应用底色 */
+    --color-surface: #161b22;           /* 卡片、面板 */
+    --color-surface-light: #1c232c;     /* 悬停、输入框 */
+    --color-surface-strong: #232b35;    /* 强调面板 */
+
+    /* 描边 */
+    --color-border: #2a323d;
+    --color-border-soft: rgba(255, 255, 255, 0.06);
+
+    /* 文本：三级层次，避免纯白刺眼 */
+    --color-text: #e8eaee;
+    --color-text-light: #f6f8fa;
+    --color-text-secondary: #a2a9b4;
+    --color-text-muted: #737a86;
+
+    /* 主色：浅蓝，只用于强调、选中与交互反馈 */
+    --color-primary: #5eb3f0;
+    --color-primary-light: #8ccdf8;
+    --color-primary-dark: #3f97dc;
+    --color-primary-soft: rgba(94, 179, 240, 0.16);
+    --color-primary-ghost: rgba(94, 179, 240, 0.09);
+    --color-on-primary: #07161f;        /* 主色填充上的文字颜色 */
+
+    /* 状态色 */
+    --color-success: #4fb286;
+    --color-warning: #e0a44a;
+    --color-error: #e5645c;
+
+    /* 兼容旧变量名 */
+    --color-background: var(--color-bg);
+    --color-shadow: rgba(0, 0, 0, 0.45);
 
     /* Typography */
     --font-family-primary: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     --font-size-base: 16px;
     --font-size-sm: 14px;
     --font-size-xs: 12px;
+    --font-size-md: 15px;
     --font-size-lg: 18px;
     --font-size-xl: 24px;
     --font-weight-light: 300;
     --font-weight-normal: 400;
+    --font-weight-medium: 500;
     --font-weight-bold: 700;
 
     /* Spacing & Sizing */
@@ -36,17 +63,18 @@
     --spacing-xl: calc(var(--spacing-unit) * 4);   /* 32px */
 
     /* Borders & Shadows */
-    --border-radius-sm: 4px;
-    --border-radius-md: 8px;
+    --border-radius-sm: 6px;
+    --border-radius-md: 10px;
     --border-radius-lg: 16px;
+    --border-radius-pill: 999px;
     --border-radius-circle: 50%;
-    --shadow-sm: 0 2px 4px var(--color-shadow);
-    --shadow-md: 0 4px 8px var(--color-shadow);
-    --shadow-lg: 0 8px 16px var(--color-shadow);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-md: 0 8px 20px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.46);
 
     /* Transitions */
-    --transition-fast: 0.15s ease-in-out;
-    --transition-normal: 0.3s ease-in-out;
+    --transition-fast: 0.16s ease;
+    --transition-normal: 0.28s ease;
 
     /* Layout */
     --sidebar-width: 240px;
@@ -79,6 +107,51 @@ body {
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden; /* Prevent horizontal scrolling */
     min-height: 100vh;
+}
+
+/* 选中文本：使用主色的低饱和版本，避免刺眼 */
+::selection {
+    background: var(--color-primary-soft);
+    color: var(--color-text);
+}
+
+/* 键盘聚焦可见性（鼠标点击不显示描边） */
+:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: var(--border-radius-sm);
+}
+
+/* 统一滚动条：细、常显、悬停变主色
+   注意：Chrome/Edge 一旦声明 scrollbar-width/scrollbar-color 会忽略下面的
+   ::-webkit-scrollbar 自定义样式，改用会自动淡出的浮层滚动条，
+   所以标准属性只在 Firefox 下生效。 */
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.03);
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.22);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+    border-radius: var(--border-radius-pill);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(94, 179, 240, 0.65);
+    background-clip: padding-box;
+}
+
+@supports (-moz-appearance: none) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+    }
 }
 
 a {
@@ -126,8 +199,9 @@ img {
 }
 
 .method-tab.active {
-    background-color: var(--color-primary);
-    color: var(--color-text);
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-light);
+    box-shadow: inset 0 0 0 1px rgba(94, 179, 240, 0.32);
     font-weight: var(--font-weight-bold);
 }
 
@@ -158,7 +232,7 @@ img {
     height: 40px;
     border-radius: 50%;
     background-color: var(--color-primary);
-    color: var(--color-text);
+    color: var(--color-on-primary);
     border: none;
     display: flex;
     align-items: center;
@@ -177,7 +251,7 @@ img {
 /* 侧边栏响应式设计 */
 .sidebar {
     grid-area: sidebar;
-    background-color: #000;
+    background-color: var(--color-bg-deep);
     padding: var(--spacing-lg);
     overflow-y: auto;
     display: flex;
@@ -251,7 +325,7 @@ img {
 
 .sidebar {
     grid-area: sidebar;
-    background-color: #000;
+    background-color: var(--color-bg-deep);
     padding: var(--spacing-lg);
     overflow-y: auto;
     display: flex;
@@ -299,8 +373,7 @@ img {
     transition: all var(--transition-fast);
 }
 
-.menu a:hover,
-.menu li.active a {
+.menu a:hover {
     background-color: var(--color-surface-light);
     color: var(--color-text);
 }
@@ -309,12 +382,14 @@ img {
     font-size: var(--font-size-lg);
     width: 20px;
     text-align: center;
+    transition: color var(--transition-fast);
 }
 
-/* 侧边栏激活状态 */
+/* 侧边栏激活状态：用主色微染 + 左侧指示条，而不是整块灰底 */
 .menu li.active a {
-    background-color: var(--color-surface-light);
-    color: var(--color-text);
+    background-color: var(--color-primary-ghost);
+    color: var(--color-primary-light);
+    box-shadow: inset 2px 0 0 var(--color-primary);
 }
 
 /* 主内容标题样式 */
@@ -335,8 +410,9 @@ img {
     justify-content: space-between;
     align-items: center;
     padding: var(--spacing-md) var(--spacing-lg);
-    background-color: rgba(18, 18, 18, 0.8);
-    backdrop-filter: blur(10px);
+    background-color: var(--color-bg);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--color-border-soft);
     position: sticky;
     top: 0;
     z-index: 10;
@@ -347,15 +423,23 @@ img {
 .search-bar {
     display: flex;
     align-items: center;
-    background-color: var(--color-surface-light);
-    border-radius: var(--border-radius-lg);
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-soft);
+    border-radius: var(--border-radius-pill);
     padding: var(--spacing-sm) var(--spacing-md);
     width: 300px;
-    transition: width var(--transition-fast);
+    transition: width var(--transition-fast), border-color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.search-bar:focus-within {
+    background-color: var(--color-surface-light);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-ghost);
+    width: 340px;
 }
 
 .search-bar i {
-    color: var(--color-text-secondary);
+    color: var(--color-text-muted);
 }
 
 .search-bar input {
@@ -368,28 +452,43 @@ img {
     width: 100%;
 }
 
+.search-bar input::placeholder {
+    color: var(--color-text-muted);
+}
+
+.user-profile {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
 .user-profile .btn {
-    border: 1px solid var(--color-text-secondary);
-    border-radius: var(--border-radius-lg);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-pill);
     padding: var(--spacing-xs) var(--spacing-md);
-    font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-medium);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-secondary);
     transition: all var(--transition-fast);
 }
 
 .user-profile .btn-login:hover {
-    background-color: var(--color-primary);
+    background-color: var(--color-primary-soft);
     border-color: var(--color-primary);
+    color: var(--color-primary-light);
 }
 
 .user-profile .btn-register {
     background-color: var(--color-primary);
     border-color: var(--color-primary);
-    margin-left: var(--spacing-sm);
+    color: var(--color-on-primary);
+    font-weight: var(--font-weight-bold);
 }
 
 .user-profile .btn-register:hover {
-    background-color: var(--color-primary-dark);
-    border-color: var(--color-primary-dark);
+    background-color: var(--color-primary-light);
+    border-color: var(--color-primary-light);
+    color: var(--color-on-primary);
 }
 
 /* 用户名显示样式 */
@@ -406,7 +505,7 @@ img {
 }
 
 .user-profile .user-name:hover {
-    background-color: rgba(106, 17, 203, 0.1);
+    background-color: rgba(94, 179, 240, 0.1);
     color: var(--color-primary);
     transform: translateY(-1px);
 }
@@ -454,7 +553,7 @@ img {
 }
 
 .track-item.playing {
-    background-color: rgba(106, 17, 203, 0.2);
+    background-color: rgba(94, 179, 240, 0.2);
     color: var(--color-primary);
 }
 
@@ -507,7 +606,7 @@ img {
 
 .tracks-table th {
     background-color: var(--color-surface-light);
-    color: #ffffff;
+    color: var(--color-text);
     font-weight: 600;
     font-size: 14px;
     text-transform: uppercase;
@@ -515,7 +614,7 @@ img {
 }
 
 .tracks-table tr:hover td {
-    background-color: rgba(106, 17, 203, 0.1);
+    background-color: rgba(94, 179, 240, 0.1);
 }
 
 .tracks-table tr:hover .col-index .fa-play {
@@ -525,34 +624,34 @@ img {
 .col-index {
     width: 80px;
     text-align: center;
-    color: #b3b3b3;
+    color: var(--color-text-secondary);
     position: relative;
 }
 
 .col-title {
-    color: #ffffff;
+    color: var(--color-text);
     font-weight: 600;
 }
 
 .col-artist, .col-album {
-    color: #d0d0d0;
+    color: var(--color-text);
     font-size: 14px;
 }
 
 /* 确保wy-music-parser容器内的表格样式优先级 */
 .wy-music-parser .tracks-table td.col-title {
-    color: #ffffff !important;
+    color: var(--color-text) !important;
     font-weight: 600;
 }
 
 .wy-music-parser .tracks-table td.col-artist,
 .wy-music-parser .tracks-table td.col-album {
-    color: #d0d0d0 !important;
+    color: var(--color-text) !important;
     font-weight: 400;
 }
 
 .wy-music-parser .tracks-table td.col-index {
-    color: #b0b0b0 !important;
+    color: var(--color-text-secondary) !important;
 }
 
 /* 播放按钮样式增强 */
@@ -573,7 +672,7 @@ img {
 }
 
 .track-play-button:hover {
-    background-color: rgba(106, 17, 203, 0.2);
+    background-color: rgba(94, 179, 240, 0.2);
     transform: scale(1.1);
 }
 
@@ -587,7 +686,7 @@ img {
 
 /* 表格行点击状态 */
 .tracks-table tr:active {
-    background-color: rgba(106, 17, 203, 0.15);
+    background-color: rgba(94, 179, 240, 0.15);
 }
 
 /* 确保在wy-music-parser容器中的样式优先级 */
@@ -644,15 +743,13 @@ img {
     max-height: 320px;
 }
 
-/* 隐藏滚动条但保持可滚动 */
-.main-view::-webkit-scrollbar,
+/* 浮层面板隐藏滚动条；主内容区保留可见滚动条 */
 .lyrics-panel::-webkit-scrollbar,
 .playlist-panel::-webkit-scrollbar {
     width: 0;
     height: 0;
 }
 
-.main-view,
 .lyrics-panel,
 .playlist-panel {
     scrollbar-width: none; /* Firefox */
@@ -666,7 +763,7 @@ img {
     align-items: center;
     padding: var(--spacing-sm) var(--spacing-md);
     border-bottom: 1px solid var(--color-border);
-    background-color: rgba(30, 30, 30, 0.8);
+    background-color: rgba(30, 34, 40, 0.8);
     position: sticky;
     top: 0;
     height: 30px;
@@ -741,7 +838,7 @@ img {
 .playlist-line.playing {
     color: var(--color-primary);
     font-weight: var(--font-weight-bold);
-    background-color: rgba(106, 17, 203, 0.1);
+    background-color: rgba(94, 179, 240, 0.1);
     border-left: 3px solid var(--color-primary);
     padding-left: calc(var(--spacing-sm) - 3px);
 }
@@ -809,7 +906,7 @@ img {
     position: fixed;
     bottom: 0;
     grid-area: player;
-    background: linear-gradient(90deg, rgba(26, 26, 26, 0.95), rgba(18, 18, 18, 0.95));
+    background: linear-gradient(90deg, rgba(23, 26, 31, 0.95), rgba(23, 26, 31, 0.95));
     backdrop-filter: blur(10px);
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     display: grid;
@@ -904,18 +1001,18 @@ img {
     height: 48px;
     border-radius: var(--border-radius-circle);
     background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
-    color: var(--color-text);
+    color: var(--color-on-primary);
     font-size: var(--font-size-xl);
     display: flex;
     justify-content: center;
     align-items: center;
-    box-shadow: 0 4px 15px rgba(106, 17, 203, 0.4);
+    box-shadow: 0 4px 15px rgba(94, 179, 240, 0.4);
     transition: all var(--transition-normal);
 }
 
 .control-buttons .play-pause-btn:hover {
     transform: scale(1.05);
-    box-shadow: 0 6px 20px rgba(106, 17, 203, 0.6);
+    box-shadow: 0 6px 20px rgba(94, 179, 240, 0.6);
     background: linear-gradient(135deg, var(--color-primary-dark), var(--color-primary));
 }
 
@@ -1594,7 +1691,7 @@ th {
 .form-input:focus {
     outline: none;
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 2px rgba(106, 17, 203, 0.2);
+    box-shadow: 0 0 0 2px rgba(94, 179, 240, 0.2);
     transform: translateY(-1px);
 }
 
@@ -1630,7 +1727,7 @@ textarea.form-input {
 
 .cover-preview:hover {
     border-color: var(--color-primary);
-    background-color: rgba(106, 17, 203, 0.05);
+    background-color: rgba(94, 179, 240, 0.05);
 }
 
 .cover-preview i {
@@ -1682,7 +1779,7 @@ textarea.form-input {
 
 .btn-primary {
     background-color: var(--color-primary);
-    color: var(--color-text);
+    color: var(--color-on-primary);
 }
 
 .btn-primary:hover {
@@ -1708,7 +1805,7 @@ textarea.form-input {
 }
 
 .btn-danger:hover {
-    background-color: #d32f2f;
+    background-color: var(--color-error);
     transform: translateY(-1px);
     box-shadow: var(--shadow-md);
 }
@@ -1836,9 +1933,9 @@ textarea.form-input {
 .cover-preview {
     width: 120px;
     height: 120px;
-    border: 2px dashed #555;
+    border: 2px dashed var(--color-text-muted);
     border-radius: 8px;
-    background-color: #333;
+    background-color: var(--color-border);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1850,18 +1947,18 @@ textarea.form-input {
 }
 
 .cover-preview:hover {
-    border-color: #1db954;
-    background-color: #3a3a3a;
+    border-color: var(--color-primary);
+    background-color: var(--color-surface-strong);
 }
 
 .cover-preview i {
     font-size: 32px;
-    color: #888;
+    color: var(--color-text-muted);
     margin-bottom: 8px;
 }
 
 .cover-preview span {
-    color: #888;
+    color: var(--color-text-muted);
     font-size: 14px;
     text-align: center;
     padding: 0 10px;
@@ -1893,7 +1990,7 @@ textarea.form-input {
     width: 24px;
     height: 24px;
     background-color: rgba(0, 0, 0, 0.7);
-    color: white;
+    color: var(--color-text);
     border: none;
     border-radius: 50%;
     font-size: 12px;
@@ -1956,4 +2053,24 @@ textarea.form-input {
     font-size: 14px;
     color: var(--color-text-secondary);
     font-weight: var(--font-weight-bold);
+}
+
+/* ============================================================
+   体验细节
+   ============================================================ */
+
+html {
+    scroll-behavior: smooth;
+}
+
+/* 尊重系统的“减少动态效果”设置 */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+    }
 }

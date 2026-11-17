@@ -1,49 +1,174 @@
 <!doctype html>
-<html>
-  <head>
-    <title>音悦台管理系统</title>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Pymusic配套的管理系统。"
-    />
-    <link rel="shortcut icon" type="image/x-icon" href="/static/favicon.ico" />
+<html lang="zh-CN">
+<head>
+  <title>音悦台管理系统</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Pymusic 配套管理系统">
+  <link rel="shortcut icon" type="image/x-icon" href="/static/favicon.ico">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+</head>
+<body>
 
-    <style>
-      /* 防止页面刷新时白屏的初始样式 */
-      html {
-        background-color: #fafbfc;
-      }
+  <!-- ========== 登录视图 ========== -->
+  <div id="login-view" class="login-view hidden">
+    <div class="login-card">
+      <img src="/static/img/logo.png" alt="logo" class="login-logo">
+      <h1>音悦台管理系统</h1>
+      <form id="login-form" autocomplete="off">
+        <label class="field">
+          <span>用户名</span>
+          <input type="text" id="login-username" required maxlength="50" placeholder="请输入管理员用户名">
+        </label>
+        <label class="field">
+          <span>密码</span>
+          <input type="password" id="login-password" required maxlength="100" placeholder="请输入密码">
+        </label>
+        <p id="login-error" class="login-error hidden"></p>
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">登 录</button>
+      </form>
+    </div>
+  </div>
 
-      html.dark {
-        background-color: #070707;
-      }
-    </style>
+  <!-- ========== 应用视图 ========== -->
+  <div id="app-view" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/static/img/logo.png" alt="logo">
+        <span>音悦台管理</span>
+      </div>
+      <nav class="menu" id="side-menu">
+        <a class="menu-item active" data-view="dashboard"><i>📊</i>仪表盘</a>
+        <a class="menu-item" data-view="users"><i>👥</i>用户管理</a>
+        <a class="menu-item" data-view="playlists"><i>🎵</i>歌单管理</a>
+        <a class="menu-item" data-view="settings"><i>⚙️</i>账号设置</a>
+      </nav>
+      <button id="logout-btn" class="btn btn-ghost logout">退出登录</button>
+    </aside>
 
-    <script>
-      // 初始化 html class 主题属性
-      ;(function () {
-        try {
-          if (typeof Storage === 'undefined' || !window.localStorage) {
-            return
-          }
+    <main class="content">
+      <header class="topbar">
+        <h2 id="view-title">仪表盘</h2>
+        <span class="admin-name" id="admin-name">—</span>
+      </header>
 
-          const themeType = localStorage.getItem('sys-theme')
-          if (themeType === 'dark') {
-            document.documentElement.classList.add('dark')
-          }
-        } catch (e) {
-          console.warn('Failed to apply initial theme:', e)
-        }
-      })()
-    </script>
-    <script type="module" crossorigin src="/static/assets/index-DxSWhjl1.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/assets/index-DtTzZIxE.css">
-  </head>
+      <!-- 仪表盘 -->
+      <section class="view" data-view="dashboard">
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-num" id="stat-users">–</div><div class="stat-label">注册用户</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-visits">–</div><div class="stat-label">近7日访问</div></div>
+          <div class="stat-card"><div class="stat-num" id="stat-ips">–</div><div class="stat-label">独立IP数</div></div>
+        </div>
+        <div class="panel-row">
+          <div class="panel">
+            <h3>近7日用户增长</h3>
+            <div class="bar-chart" id="chart-growth"></div>
+          </div>
+          <div class="panel">
+            <h3>近7日访问量</h3>
+            <div class="bar-chart" id="chart-visits"></div>
+          </div>
+        </div>
+        <div class="panel-row">
+          <div class="panel">
+            <h3>热门访问路径 Top 10</h3>
+            <ul class="rank-list" id="rank-paths"></ul>
+          </div>
+          <div class="panel">
+            <h3>活跃 IP Top 10</h3>
+            <ul class="rank-list" id="rank-ips"></ul>
+          </div>
+        </div>
+      </section>
 
-  <body>
-    <div id="app"></div>
+      <!-- 用户管理 -->
+      <section class="view hidden" data-view="users">
+        <div class="toolbar">
+          <input type="text" id="user-filter-name" class="input" placeholder="按用户名搜索">
+          <select id="user-filter-status" class="input">
+            <option value="">全部状态</option>
+            <option value="0">正常</option>
+            <option value="1">已封禁</option>
+          </select>
+          <select id="user-filter-admin" class="input">
+            <option value="">全部身份</option>
+            <option value="1">管理员</option>
+            <option value="0">普通用户</option>
+          </select>
+          <button id="user-search-btn" class="btn btn-primary">查询</button>
+          <button id="user-create-btn" class="btn btn-ghost">＋ 新建用户</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="users-table">
+            <thead>
+              <tr><th>ID</th><th>用户名</th><th>网易云ID</th><th>状态</th><th>身份</th><th>注册时间</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty-tip hidden">暂无数据</div>
+        </div>
+        <div class="pagination" id="users-pagination"></div>
+      </section>
 
-  </body>
+      <!-- 歌单管理 -->
+      <section class="view hidden" data-view="playlists">
+        <div class="toolbar">
+          <input type="text" id="pl-filter-name" class="input" placeholder="按歌单名搜索">
+          <input type="text" id="pl-filter-user" class="input" placeholder="按创建者用户名搜索">
+          <button id="pl-search-btn" class="btn btn-primary">查询</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="playlists-table">
+            <thead>
+              <tr><th>ID</th><th>歌单名</th><th>创建者</th><th>歌曲数</th><th>创建时间</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty-tip hidden">暂无数据</div>
+        </div>
+        <div class="pagination" id="playlists-pagination"></div>
+      </section>
+
+      <!-- 账号设置 -->
+      <section class="view hidden" data-view="settings">
+        <div class="panel settings-panel">
+          <h3>修改当前管理员账号</h3>
+          <label class="field">
+            <span>新用户名</span>
+            <input type="text" id="setting-username" class="input" maxlength="50">
+          </label>
+          <label class="field">
+            <span>新密码（留空则不修改）</span>
+            <input type="password" id="setting-password" class="input" maxlength="100" placeholder="至少8位">
+          </label>
+          <label class="field">
+            <span>确认新密码</span>
+            <input type="password" id="setting-password2" class="input" maxlength="100">
+          </label>
+          <button id="setting-save" class="btn btn-primary">保存修改</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ========== 通用弹窗 ========== -->
+  <div id="modal-mask" class="modal-mask hidden">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modal-title">标题</h3>
+        <button class="modal-close" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" id="modal-cancel">取消</button>
+        <button class="btn btn-primary" id="modal-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="{{ url_for('static', filename='js/csrf-guard.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</body>
 </html>

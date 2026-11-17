@@ -1,0 +1,438 @@
+/* 样式来源：templates/index.html */
+/* 添加到歌单弹窗样式 */
+#add-to-playlist-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.8);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+}
+
+#add-to-playlist-modal.show {
+    display: flex;
+}
+
+#add-to-playlist-modal .modal-content {
+    background: var(--color-surface);
+    border-radius: 12px;
+    width: 90%;
+    max-width: 500px;
+    max-height: 80vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+#add-to-playlist-modal .modal-header {
+    padding: 20px;
+    border-bottom: 1px solid var(--color-border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+#add-to-playlist-modal .modal-header h3 {
+    margin: 0;
+    color: var(--color-text);
+    font-size: 1.2rem;
+}
+
+#add-to-playlist-modal .btn-close-modal {
+    background: none;
+    border: none;
+    color: var(--color-text-muted);
+    font-size: 1.2rem;
+    cursor: pointer;
+    padding: 5px;
+    transition: color 0.2s;
+}
+
+#add-to-playlist-modal .btn-close-modal:hover {
+    color: var(--color-text);
+}
+
+#add-to-playlist-modal .modal-body {
+    padding: 20px;
+    overflow-y: auto;
+    flex: 1;
+}
+
+#add-to-playlist-modal .current-song-info {
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+#add-to-playlist-modal .current-song-info img {
+    width: 60px;
+    height: 60px;
+    border-radius: 8px;
+    margin-right: 15px;
+}
+
+#add-to-playlist-modal .song-details h4 {
+    margin: 0 0 5px 0;
+    color: var(--color-text);
+    font-size: 1rem;
+}
+
+#add-to-playlist-modal .song-details p {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.9rem;
+}
+
+#add-to-playlist-modal .playlist-selection h4 {
+    margin: 0 0 15px 0;
+    color: var(--color-text);
+    font-size: 1rem;
+}
+
+#add-to-playlist-modal .playlists-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+#add-to-playlist-modal .playlist-item {
+    display: flex;
+    align-items: center;
+    padding: 12px;
+    background: var(--color-surface-light);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+#add-to-playlist-modal .playlist-item:hover {
+    background: var(--color-border);
+}
+
+#add-to-playlist-modal .playlist-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-right: 15px;
+}
+
+#add-to-playlist-modal .playlist-info {
+    flex: 1;
+}
+
+#add-to-playlist-modal .playlist-info .playlist-name {
+    color: var(--color-text);
+    font-size: 0.95rem;
+    margin-bottom: 3px;
+}
+
+#add-to-playlist-modal .playlist-info .song-count {
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+#add-to-playlist-modal .loading {
+    text-align: center;
+    color: var(--color-text-muted);
+    padding: 40px 0;
+}
+
+#add-to-playlist-modal .no-playlists {
+    text-align: center;
+    padding: 40px 0;
+    color: var(--color-text-muted);
+}
+
+#add-to-playlist-modal .btn-primary {
+    background: var(--color-primary);
+    color: var(--color-text);
+    border: none;
+    padding: 10px 20px;
+    border-radius: 20px;
+    cursor: pointer;
+    margin-top: 15px;
+    font-size: 0.9rem;
+    transition: background-color 0.2s;
+}
+
+#add-to-playlist-modal .btn-primary:hover {
+    background: var(--color-primary-dark);
+}
+
+/* 滚动条沿用 main.css 的全局细滚动条样式 */
+
+/* 弹窗样式 */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.6);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+}
+
+/* Toast通知样式 */
+.toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.toast {
+    padding: 12px 16px;
+    border-radius: 6px;
+    color: var(--color-text);
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 280px;
+    max-width: 400px;
+    opacity: 0;
+    transform: translateX(100%);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.toast.success {
+    background-color: var(--color-primary);
+}
+
+.toast.error {
+    background-color: var(--color-error);
+}
+
+.toast.info {
+    background-color: var(--color-primary);
+}
+
+.toast.warning {
+    background-color: var(--color-warning);
+}
+
+.toast-icon {
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.toast-message {
+    flex-grow: 1;
+    word-break: break-word;
+}
+
+.toast-close {
+    background: none;
+    border: none;
+    color: var(--color-text);
+    font-size: 16px;
+    cursor: pointer;
+    opacity: 0.7;
+    padding: 4px;
+    border-radius: 4px;
+    transition: opacity 0.2s;
+    flex-shrink: 0;
+}
+
+.toast-close:hover {
+    opacity: 1;
+}
+
+.modal-content {
+    background-color: var(--color-surface);
+    border-radius: 8px;
+    width: 90%;
+    max-width: 500px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+    animation: modalSlideIn 0.3s ease-out;
+}
+
+@keyframes modalSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(-30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.modal-header h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.modal-close-btn {
+    background: none;
+    border: none;
+    font-size: 20px;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    padding: 5px;
+    border-radius: 4px;
+    transition: all 0.2s;
+}
+
+.modal-close-btn:hover {
+    background-color: var(--color-border);
+    color: var(--color-text);
+}
+
+.modal-body {
+    padding: 20px;
+}
+
+.form-group {
+    margin-bottom: 20px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+    color: var(--color-text);
+}
+
+.form-group .required {
+    color: var(--color-error);
+}
+
+.form-group input,
+.form-group textarea {
+    width: 100%;
+    padding: 10px 12px;
+    background-color: var(--color-border);
+    border: 1px solid var(--color-text-muted);
+    color: var(--color-text);
+    border-radius: 4px;
+    font-size: 14px;
+    transition: border-color 0.2s;
+    box-sizing: border-box;
+}
+
+.form-group input:focus,
+.form-group textarea:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(94, 179, 240, 0.2);
+}
+
+.form-group input::placeholder,
+.form-group textarea::placeholder {
+    color: var(--color-text-muted);
+}
+
+.form-group small {
+    display: block;
+    margin-top: 5px;
+    color: var(--color-text-muted);
+    font-size: 12px;
+}
+
+.modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 20px;
+    border-top: 1px solid var(--color-border);
+    background-color: var(--color-surface-light);
+}
+
+.btn {
+    padding: 8px 20px;
+    border: none;
+    border-radius: 4px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-cancel {
+    background-color: var(--color-border);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-text-muted);
+}
+
+.btn-cancel:hover {
+    background-color: var(--color-border);
+    color: var(--color-text);
+}
+
+.btn-primary {
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.btn-primary:hover {
+    background-color: var(--color-success);
+}
+
+.btn-primary:disabled {
+    background-color: var(--color-border);
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+}
+
+/* 侧边栏歌单封面图片样式 */
+.playlist-item .playlist-cover-img {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    object-fit: cover;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+/* 创建歌单按钮样式 */
+.btn-create-playlist {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    width: 100%;
+    background-color: transparent;
+    border: 1px dashed var(--color-text-secondary);
+    border-radius: 4px;
+    color: var(--color-text-muted);
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.btn-create-playlist:hover {
+    background-color: var(--color-text);
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}

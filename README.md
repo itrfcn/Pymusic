@@ -2,7 +2,7 @@
 
 ## 📖 项目概述
 
-Pymusic是一个基于Flask框架和Vue.js开发的现代化在线音乐播放平台，集成了网易云音乐API，提供完整的音乐播放、用户管理和数据分析功能。该平台采用前后端分离架构，后端使用Flask提供RESTful API，前端使用原生HTML/CSS/JavaScript和Vue.js（管理后台）构建用户界面。
+Pymusic是一个基于Flask框架开发的现代化在线音乐播放平台，集成了网易云音乐API，提供完整的音乐播放、用户管理和数据分析功能。后端使用Flask提供RESTful API，前端（含管理后台）使用原生HTML/CSS/JavaScript构建，无前端构建流程、无第三方前端框架依赖。
 
 ## 🎨 设计理念
 
@@ -29,7 +29,7 @@ Pymusic是一个基于Flask框架和Vue.js开发的现代化在线音乐播放�
 - **播放历史**：自动记录用户播放历史，支持查看和管理
 - **歌单同步**：自动同步网易云音乐创建的歌单到平台
 - **播放列表**：创建、编辑、删除个性化播放列表
-- **管理后台**：基于Vue的现代化管理界面，支持用户管理和数据统计
+- **管理后台**：原生 JS 实现的轻量管理界面，支持用户/歌单管理与数据统计
 - **数据分析**：用户增长、网站访问量等多维度数据统计和可视化
 
 ### 技术亮点
@@ -52,8 +52,7 @@ Pymusic是一个基于Flask框架和Vue.js开发的现代化在线音乐播放�
 | Flask | 3.0.3 | Web框架 | 轻量级、灵活、易于扩展 |
 | PyMySQL | 1.1.2 | MySQL驱动 | 纯Python实现、高性能、稳定 |
 | Flask-CORS | 6.0.2 | 跨域资源共享支持 | 解决前后端分离架构中的跨域问题 |
-| Flask-Compress | 1.23 | HTTP响应压缩 | 减少响应大小、提高传输速度 |
-| Flask-WTF | 1.2.1 | 表单处理和验证 | 简化表单处理、提供CSRF保护 |
+| Flask-WTF | 1.2.1 | CSRF 保护 | 全站状态变更接口的 CSRF 校验 |
 | APScheduler | 3.11.1 | 定时任务调度 | 实现定时数据清理、任务调度 |
 | python-dotenv | 1.2.1 | 环境变量管理 | 方便管理多环境配置 |
 
@@ -62,10 +61,7 @@ Pymusic是一个基于Flask框架和Vue.js开发的现代化在线音乐播放�
 |---------|------|------|---------|
 | HTML5 | - | 页面结构 | 语义化标签、增强的表单控件 |
 | CSS3 | - | 页面样式 | 响应式布局、动画效果、渐变 |
-| JavaScript (ES6+) | - | 交互逻辑 | 现代JavaScript特性、简洁语法 |
-| Vue.js | 3.x | 管理后台框架 | 渐进式框架、组件化开发、响应式数据绑定 |
-| ArtDesignPro | 3.0.0 | 管理后台模板 | 提供响应式布局、组件库、示例代码 |
-| Element UI | 3.x | UI组件库 | 美观的组件、完善的文档、易于使用 |
+| JavaScript (ES6+) | - | 交互逻辑 | 现代JavaScript特性、简洁语法，零构建依赖 |
 
 ### 数据库
 | 数据库 | 版本 | 用途 | 选型理由 |
@@ -89,7 +85,6 @@ wangyi/
 │   ├── music.py            # 音乐核心功能模块
 │   └── user.py             # 用户模块
 ├── static/                 # 静态资源
-│   ├── assets/            # 编译后的前端资源
 │   ├── css/               # CSS文件
 │   ├── img/               # 图片资源
 │   └── js/                # JavaScript文件
@@ -114,7 +109,6 @@ wangyi/
 ### 环境要求
 - Python 3.8+
 - MySQL 5.7+
-- Node.js 14+ (可选，用于Vue.js前端开发)
 
 ### 安装步骤
 
@@ -250,8 +244,8 @@ user = Blueprint('user', __name__, url_prefix='/user')
 - `delete_playlist()`：删除播放列表
 
 **实现细节**：
-- 使用Flask-WTF进行表单验证
-- 使用werkzeug.security进行密码加密
+- 使用Flask-WTF提供全站CSRF保护（前端通过 X-CSRFToken 头携带 token）
+- 使用werkzeug.security（scrypt）进行密码加密，兼容并自动升级存量 SHA-256 密码
 - 使用Flask-Login管理用户会话
 
 ### 2. 音乐模块 (apps/music.py)
@@ -521,11 +515,8 @@ A: 请检查服务器资源使用情况，或者优化数据库查询。
 
 ## 🙏 鸣谢
 
-- [ArtDesignPro](https://github.com/Daymychen/art-design-pro) - 提供管理后台模板
 - [Flask](https://flask.palletsprojects.com/) - Python Web框架
 - [MySQL](https://www.mysql.com/) - 关系型数据库管理系统
-- [Vue.js](https://vuejs.org/) - 前端渐进式框架
-- [Element UI](https://element.eleme.cn/) - 前端UI组件库
 
 ## 🌟 优秀项目推荐
 

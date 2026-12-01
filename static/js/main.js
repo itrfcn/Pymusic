@@ -408,6 +408,9 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    // 暴露到全局，供各页面模块做 SPA 页面跳转（如删除歌单后返回列表页）
+    window.loadPage = loadPage;
+
     // 浏览器后退/前进事件处理
     window.addEventListener('popstate', function (event) {
         // 如果有历史状态则加载对应页面
@@ -622,6 +625,10 @@ document.addEventListener('DOMContentLoaded', () => {
         debouncedSavePlayHistory(songId);
     }
 
+    // 播放URL备用通道：主通道拿不到可播放地址时（如VIP歌曲自建接口解析失败）自动尝试另一通道
+    let currentFallbackUrl = null;
+    let fallbackTried = false;
+
     // 播放指定索引的歌曲
     function playTrack(trackIndex) {
         // 检查索引是否有效
@@ -655,82 +662,114 @@ document.addEventListener('DOMContentLoaded', () => {
         // 设置歌曲ID到音频元素，供添加到歌单功能使用
         audio.dataset.songId = track.id;
 
-        // 获取歌曲播放URL
-        fetch(`/music/song/url/${track.id}`)
+        // 获取歌曲播放URL：
+        // 1. track 自带 streamUrl（解析页 Meting 通道）直接使用
+        // 2. 否则按后台设置的解析通道（window.DEFAULT_PARSE_CHANNEL）取地址：
+        //    meting 模式 → 全站播放地址统一走 Meting 本地代理（VIP歌曲也可解析）
+        //    self 模式   → 走自建接口 /music/song/url
+        // 3. 主通道拿不到可播放地址时自动尝试另一通道兜底
+        const metingUrl = `/music/meting/audio?type=url&id=${encodeURIComponent(track.id)}`;
+        const ownUrl = `/music/song/url/${track.id}`;
+        const metingMode = window.DEFAULT_PARSE_CHANNEL === 'meting';
+        fallbackTried = false;
+
+        // 标记备用通道：当前播放地址对应的另一通道（播放源加载失败时使用）
+        const markFallback = (usedUrl) => {
+            currentFallbackUrl = usedUrl === metingUrl ? ownUrl : metingUrl;
+        };
+
+        const applyTrack = (url) => {
+            markFallback(url);
+            // 设置音频源
+            audio.src = url;
+            // 更新歌曲标题
+            songTitleEl.textContent = track.name;
+            // 更新歌手信息
+            const artistText = (track.artists || []).map(a => a.name).join(' / ');
+            songArtistEl.textContent = artistText;
+
+            // 获取歌曲封面
+            fetch(`/music/song/cover/${track.id}`)
+                .then(res => res.json())
+                .then(coverData => {
+                    // 如果获取封面成功
+                    if (coverData.code === 200 && coverData.data && coverData.data.picUrl) {
+                        currentCoverUrl = coverData.data.picUrl;
+                    } else {
+                        // 使用默认封面
+                        currentCoverUrl = DEFAULT_COVER;
+                    }
+                    applyCover(currentCoverUrl);
+                })
+                .catch(() => {
+                    // 出错时使用默认封面
+                    currentCoverUrl = DEFAULT_COVER;
+                    applyCover(DEFAULT_COVER);
+                });
+
+            // 获取歌曲歌词
+            fetch(`/music/song/lyric/${track.id}`)
+                .then(r => r.json())
+                .then(ld => {
+                    // 如果获取歌词成功
+                    if (ld.code === 200 && ld.data) {
+                        // 解析歌词和翻译歌词
+                        lyrics = parseLRC(ld.data.lrc);
+                        tlyrics = parseLRC(ld.data.tlyric);
+                    } else {
+                        // 清空歌词
+                        lyrics = [];
+                        tlyrics = [];
+                    }
+                    // 渲染歌词
+                    renderLyrics();
+                })
+                .catch(() => {
+                    // 出错时清空歌词
+                    lyrics = [];
+                    tlyrics = [];
+                    renderLyrics();
+                });
+            // 同步全屏歌词视图的歌曲信息
+            lyricsPanel.querySelector('.lyrics-song-title').textContent = track.name;
+            lyricsPanel.querySelector('.lyrics-song-artist').textContent = artistText || '未知歌手';
+            // 播放音频
+            audio.play();
+            // 更新播放按钮图标
+            playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+            // 更新正在播放指示器
+            updateNowPlayingIndicator(track.id);
+        };
+
+        // 用自建接口获取真实播放地址；拿不到时（VIP歌曲等）兜底 Meting 代理
+        const tryOwnUrl = () => fetch(ownUrl)
             .then(response => response.json())
             .then(data => {
-                // 如果获取URL成功
                 if (data.code === 200 && data.data.url) {
-                    // 设置音频源
-                    audio.src = data.data.url;
-                    // 更新歌曲标题
-                    songTitleEl.textContent = track.name;
-                    // 更新歌手信息
-                    const artistText = (track.artists || []).map(a => a.name).join(' / ');
-                    songArtistEl.textContent = artistText;
-
-                    // 获取歌曲封面
-                    fetch(`/music/song/cover/${track.id}`)
-                        .then(res => res.json())
-                        .then(coverData => {
-                            // 如果获取封面成功
-                            if (coverData.code === 200 && coverData.data && coverData.data.picUrl) {
-                                currentCoverUrl = coverData.data.picUrl;
-                            } else {
-                                // 使用默认封面
-                                currentCoverUrl = DEFAULT_COVER;
-                            }
-                            applyCover(currentCoverUrl);
-                        })
-                        .catch(() => {
-                            // 出错时使用默认封面
-                            currentCoverUrl = DEFAULT_COVER;
-                            applyCover(DEFAULT_COVER);
-                        });
-
-                    // 获取歌曲歌词
-                    fetch(`/music/song/lyric/${track.id}`)
-                        .then(r => r.json())
-                        .then(ld => {
-                            // 如果获取歌词成功
-                            if (ld.code === 200 && ld.data) {
-                                // 解析歌词和翻译歌词
-                                lyrics = parseLRC(ld.data.lrc);
-                                tlyrics = parseLRC(ld.data.tlyric);
-                            } else {
-                                // 清空歌词
-                                lyrics = [];
-                                tlyrics = [];
-                            }
-                            // 渲染歌词
-                            renderLyrics();
-                        })
-                        .catch(() => {
-                            // 出错时清空歌词
-                            lyrics = [];
-                            tlyrics = [];
-                            renderLyrics();
-                        });
-                    // 同步全屏歌词视图的歌曲信息
-                    lyricsPanel.querySelector('.lyrics-song-title').textContent = track.name;
-                    lyricsPanel.querySelector('.lyrics-song-artist').textContent = artistText || '未知歌手';
-                    // 播放音频
-                    audio.play();
-                    // 更新播放按钮图标
-                    playPauseBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
-                    // 更新正在播放指示器
-                    updateNowPlayingIndicator(track.id);
+                    applyTrack(data.data.url);
+                } else if (!fallbackTried) {
+                    fallbackTried = true;
+                    applyTrack(metingUrl);
                 } else {
-                    // 获取URL失败时播放下一首
-
                     nextTrack();
                 }
             })
-            .catch(error => {
-                // 出错时播放下一首
-    
-                nextTrack();
+            .catch(() => {
+                if (!fallbackTried) {
+                    fallbackTried = true;
+                    applyTrack(metingUrl);
+                } else {
+                    nextTrack();
+                }
             });
+
+        if (track.streamUrl) {
+            applyTrack(track.streamUrl);
+        } else if (metingMode) {
+            applyTrack(metingUrl);
+        } else {
+            tryOwnUrl();
+        }
     }
 
     // 添加防抖变量
@@ -967,12 +1006,18 @@ document.addEventListener('DOMContentLoaded', () => {
             // 添加点击事件
             trackItem.addEventListener('click', () => {
                 // 设置当前播放列表
-                window.currentPlaylist = songs.map(s => ({
-                    ...s,
-                    // 标准化数据结构
-                    album: s.album || s.al || { picUrl: 'https://picsum.photos/56/56?random=1' },
-                    artists: s.artists || s.ar || []
-                }));
+                window.currentPlaylist = songs.map(s => {
+                    // 搜索接口的 album 对象可能不带 picUrl，兜底用 Meting 封面代理按歌曲ID取真实封面
+                    const coverUrl = (s.album && s.album.picUrl)
+                        || (s.al && s.al.picUrl)
+                        || (s.id ? `/music/meting/audio?type=pic&id=${encodeURIComponent(s.id)}` : '');
+                    return {
+                        ...s,
+                        // 标准化数据结构
+                        album: { ...(s.album || s.al || {}), picUrl: coverUrl },
+                        artists: s.artists || s.ar || []
+                    };
+                });
                 // 播放点击的歌曲
                 playTrack(index);
             });
@@ -1072,6 +1117,35 @@ document.addEventListener('DOMContentLoaded', () => {
     audio.addEventListener('timeupdate', updateProgress);
     // 音频播放结束事件
     audio.addEventListener('ended', nextTrack);
+    // 播放源加载失败：自动尝试备用通道（如 Meting 代理失效换自建接口，反之亦然），都失败才切下一首
+    audio.addEventListener('error', () => {
+        if (!currentFallbackUrl || fallbackTried || !audio.src) {
+            currentFallbackUrl = null;
+            nextTrack();
+            return;
+        }
+        fallbackTried = true;
+        const fb = currentFallbackUrl;
+        currentFallbackUrl = null;
+        if (fb.indexOf('/music/song/url/') !== -1) {
+            // 备用为自建接口：需先请求真实播放地址
+            fetch(fb)
+                .then(r => r.json())
+                .then(d => {
+                    if (d.code === 200 && d.data.url) {
+                        audio.src = d.data.url;
+                        audio.play();
+                    } else {
+                        nextTrack();
+                    }
+                })
+                .catch(() => nextTrack());
+        } else {
+            // 备用为 Meting 本地代理：直接可用
+            audio.src = fb;
+            audio.play();
+        }
+    });
 
     // 进度条交互事件
     progressContainer.addEventListener('click', setProgress);
@@ -1230,8 +1304,8 @@ document.addEventListener('DOMContentLoaded', () => {
         window.currentPlaylist.forEach((track, index) => {
             const li = document.createElement('li');
             li.className = 'playlist-line';
-            // 封面地址：优先 album.picUrl，兼容 pic/cover 字段
-            const coverUrl = (track.album && track.album.picUrl) || track.picUrl || track.cover || '';
+            // 封面地址：优先 album.picUrl，兼容 pic/cover/cover_url 字段
+            const coverUrl = (track.album && track.album.picUrl) || track.picUrl || track.cover || track.cover_url || '';
             const coverHtml = coverUrl
                 ? `<img class="cover" src="${window.escapeHtml(coverUrl)}" alt="" loading="lazy">`
                 : `<span class="cover cover-placeholder"><i class="fa-solid fa-music"></i></span>`;
@@ -1335,13 +1409,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // 新增函数：从歌单播放歌曲
     window.playTrackFromPlaylist = function playTrackFromPlaylist(tracks, trackIndex) {
         // 设置当前播放列表
-        window.currentPlaylist = tracks.map(track => ({
-            ...track,
-            // 标准化数据结构
-            id: track.id || track.song_id || track.songid || track.idx || 0, // 确保id字段存在
-            album: track.album || track.al || { picUrl: 'https://picsum.photos/56/56?random=1' },
-            artists: track.artists || track.ar || (track.artist ? [{ name: track.artist }] : []) // 处理artist字符串格式
-        }));
+        window.currentPlaylist = tracks.map(track => {
+            // 封面地址兼容各来源：album/al 对象（网易云格式）、自建歌单的 cover_url 字符串
+            const coverUrl = (track.album && typeof track.album === 'object' && track.album.picUrl)
+                || (track.al && track.al.picUrl)
+                || track.picUrl || track.cover || track.cover_url || '';
+            return {
+                ...track,
+                // 标准化数据结构
+                id: track.id || track.song_id || track.songid || track.idx || 0, // 确保id字段存在
+                album: { picUrl: coverUrl },
+                artists: track.artists || track.ar || (track.artist ? [{ name: track.artist }] : []) // 处理artist字符串格式
+            };
+        });
 
         // 调用window.playTrack（防抖版本）以避免重复请求
         window.playTrack(trackIndex);

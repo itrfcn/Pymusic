@@ -41,7 +41,10 @@
         <a class="menu-item active" data-view="dashboard"><i>📊</i>仪表盘</a>
         <a class="menu-item" data-view="users"><i>👥</i>用户管理</a>
         <a class="menu-item" data-view="playlists"><i>🎵</i>歌单管理</a>
-        <a class="menu-item" data-view="settings"><i>⚙️</i>账号设置</a>
+        <a class="menu-item" data-view="home_banners"><i>🖼️</i>首页轮播</a>
+        <a class="menu-item" data-view="home_playlists"><i>⭐</i>首页推荐</a>
+        <a class="menu-item" data-view="account"><i>🔑</i>账号设置</a>
+        <a class="menu-item" data-view="settings"><i>⚙️</i>系统设置</a>
       </nav>
       <button id="logout-btn" class="btn btn-ghost logout">退出登录</button>
     </aside>
@@ -130,22 +133,74 @@
       </section>
 
       <!-- 账号设置 -->
+      <section class="view hidden" data-view="account">
+        <div class="panel-row">
+          <div class="panel settings-panel">
+            <h3>账号安全</h3>
+            <label class="field">
+              <span>用户名</span>
+              <input type="text" id="setting-username" class="input" maxlength="50">
+            </label>
+            <label class="field">
+              <span>新密码（留空则不修改）</span>
+              <input type="password" id="setting-password" class="input" maxlength="100" placeholder="至少8位">
+            </label>
+            <label class="field">
+              <span>确认新密码</span>
+              <input type="password" id="setting-password2" class="input" maxlength="100">
+            </label>
+            <button id="setting-save" class="btn btn-primary">保存账号</button>
+          </div>
+          <div class="panel settings-hint">
+            <h3>说明</h3>
+            <p>修改后下次登录使用新的用户名和密码。</p>
+            <p>密码至少 <strong>8 位</strong>；留空密码表示不修改密码，仅更新用户名。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 系统设置 -->
       <section class="view hidden" data-view="settings">
-        <div class="panel settings-panel">
-          <h3>修改当前管理员账号</h3>
-          <label class="field">
-            <span>新用户名</span>
-            <input type="text" id="setting-username" class="input" maxlength="50">
-          </label>
-          <label class="field">
-            <span>新密码（留空则不修改）</span>
-            <input type="password" id="setting-password" class="input" maxlength="100" placeholder="至少8位">
-          </label>
-          <label class="field">
-            <span>确认新密码</span>
-            <input type="password" id="setting-password2" class="input" maxlength="100">
-          </label>
-          <button id="setting-save" class="btn btn-primary">保存修改</button>
+        <div class="settings-toolbar">
+          <p class="panel-hint">参数保存后<strong>立即生效</strong>并持久化到数据库。仅在启动时生效的项（反向代理信任、日志级别、AES 密钥）仍需通过 <code>.env</code> 配置。</p>
+          <button id="config-save" class="btn btn-primary">保存设置</button>
+        </div>
+        <div id="system-config-form">
+          <p class="confirm-text">加载中...</p>
+        </div>
+      </section>
+
+      <!-- 首页轮播图 -->
+      <section class="view hidden" data-view="home_banners">
+        <div class="toolbar">
+          <button id="hb-create-btn" class="btn btn-primary">＋ 添加轮播图</button>
+          <span class="page-info">添加后显示在「发现音乐」页顶部，按排序值从小到大轮播</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="hb-table">
+            <thead>
+              <tr><th>ID</th><th>标题</th><th>图片地址</th><th>跳转链接</th><th>排序</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty-tip hidden">暂无轮播图</div>
+        </div>
+      </section>
+
+      <!-- 首页推荐歌单 -->
+      <section class="view hidden" data-view="home_playlists">
+        <div class="toolbar">
+          <button id="hp-create-btn" class="btn btn-primary">＋ 添加推荐歌单</button>
+          <span class="page-info">添加后显示在「发现音乐」页的「编辑推荐」区</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="hp-table">
+            <thead>
+              <tr><th>ID</th><th>歌单名</th><th>网易云ID</th><th>排序</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty-tip hidden">暂无推荐歌单</div>
         </div>
       </section>
     </main>

@@ -2,7 +2,7 @@ import os
 import re
 import logging
 import time
-from typing import List, Dict, Tuple
+from typing import List, Dict, Tuple, Optional
 from logging.handlers import RotatingFileHandler
 
 from flask import Flask, jsonify, render_template, request, session, redirect, abort
@@ -23,8 +23,10 @@ from flask_wtf.csrf import CSRFProtect, CSRFError, generate_csrf
 
 # ======================== 防护扫描机制 ========================
 
-# IP访问频率限制存储
-ip_requests: Dict[str, List[float]] = {}
+# IP访问频率限制存储（按作用域分桶：{ip: {scope: [timestamps]}}）
+ip_requests: Dict[str, Dict[str, List[float]]] = {}
+# 每个 IP 上次执行桶回收的时间戳
+_last_bucket_gc: Dict[str, float] = {}
 # 恶意请求记录
 malicious_requests: Dict[str, int] = {}
 
@@ -53,32 +55,69 @@ def is_ip_blacklisted(ip: str) -> bool:
     return ip in current_config.IP_BLACKLIST
 
 
-def check_ip_rate_limit(ip: str) -> Tuple[bool, int]:
-    """检查IP访问频率限制
-    
+# 认证类端点（涉及凭据验证，需严格限流防爆破）：(method, path)
+AUTH_RATE_LIMIT_ENDPOINTS = {
+    ('POST', '/user/login'),
+    ('POST', '/user/register'),
+    ('POST', '/user/update_password'),
+    ('POST', '/user/update_account_info'),
+    ('POST', '/admin/login'),
+}
+
+# 静态资源前缀（不计入限流）
+STATIC_PATH_PREFIXES = ('/static/', '/favicon')
+
+
+def classify_rate_limit_scope(method: str, path: str) -> Optional[str]:
+    """对请求分类限流作用域
+
+    Returns:
+        None:   静态资源，不限流
+        'auth': 认证类接口（严格限制，防爆破）
+        'api':  其余动态请求（放宽限制，保证正常浏览/听歌）
+    """
+    if path.startswith(STATIC_PATH_PREFIXES):
+        return None
+    if (method, path) in AUTH_RATE_LIMIT_ENDPOINTS:
+        return 'auth'
+    return 'api'
+
+
+def check_ip_rate_limit(ip: str, scope: str = 'api') -> Tuple[bool, int]:
+    """检查IP访问频率限制（按作用域独立计数）
+
     Args:
         ip: 客户端IP地址
-    
+        scope: 限流作用域（'auth' 严格限制 / 'api' 放宽限制）
+
     Returns:
         Tuple[bool, int]: (是否通过限制, 剩余请求数)
     """
     if not current_config.IP_RATE_LIMIT_ENABLED:
-        return True, current_config.IP_RATE_LIMIT
-    
+        return True, -1
+
+    limit = (current_config.IP_RATE_LIMIT_AUTH if scope == 'auth'
+             else current_config.IP_RATE_LIMIT_API)
     current_time = time.time()
-    # 清理过期的请求记录
-    if ip in ip_requests:
-        ip_requests[ip] = [t for t in ip_requests[ip] if current_time - t < current_config.IP_RATE_LIMIT_WINDOW]
-    else:
-        ip_requests[ip] = []
-    
+
+    # 清理过期的请求记录（按作用域分桶）
+    ip_buckets = ip_requests.setdefault(ip, {})
+    bucket = ip_buckets.setdefault(scope, [])
+    bucket[:] = [t for t in bucket if current_time - t < current_config.IP_RATE_LIMIT_WINDOW]
+
+    # 定期回收已无记录的 IP 条目，避免长期运行内存增长
+    if ip not in _last_bucket_gc or current_time - _last_bucket_gc[ip] > 300:
+        _last_bucket_gc[ip] = current_time
+        for ip_key in [k for k, v in ip_requests.items() if not any(v.values())]:
+            ip_requests.pop(ip_key, None)
+
     # 检查请求数是否超过限制
-    if len(ip_requests[ip]) >= current_config.IP_RATE_LIMIT:
+    if len(bucket) >= limit:
         return False, 0
-    
+
     # 记录当前请求时间
-    ip_requests[ip].append(current_time)
-    remaining = current_config.IP_RATE_LIMIT - len(ip_requests[ip])
+    bucket.append(current_time)
+    remaining = limit - len(bucket)
     return True, remaining
 
 
@@ -299,6 +338,10 @@ def create_app(config_name=None) -> Flask:
     
     # 移除临时logger处理器
     temp_logger.removeHandler(temp_handler)
+
+    # 2.5 加载后台持久化的系统设置（覆盖环境变量默认值，无需重启即可由管理后台修改）
+    from apps.tool.system_config import load_and_apply
+    load_and_apply(app)
     
     # 3. 注册蓝图（模块化管理路由）
     try:
@@ -388,11 +431,17 @@ def create_app(config_name=None) -> Flask:
                 app.logger.warning(f"IP黑名单拒绝访问: {client_ip}")
                 abort(403, description="IP地址被禁止访问")
             
-            # 3. IP访问频率限制
-            rate_limit_passed, remaining = check_ip_rate_limit(client_ip)
-            if not rate_limit_passed:
-                app.logger.warning(f"IP访问频率限制: {client_ip} | 超过限制")
-                abort(429, description="请求过于频繁，请稍后再试")
+            # 3. IP访问频率限制（分级：静态资源豁免；认证接口严格限制防爆破；普通动态接口放宽）
+            scope = classify_rate_limit_scope(request.method, request.path)
+            remaining = None  # 静态资源豁免时不做限流计数
+            if scope is not None:
+                rate_limit_passed, remaining = check_ip_rate_limit(client_ip, scope)
+                if not rate_limit_passed:
+                    app.logger.warning(f"IP访问频率限制({scope}): {client_ip} | {request.method} {request.path} 超过限制")
+                    if request.path.startswith(('/user/', '/admin/', '/music/', '/analytics/')):
+                        from flask import jsonify
+                        return jsonify({'message': '请求过于频繁，请稍后再试'}), 429
+                    abort(429, description="请求过于频繁，请稍后再试")
             
             # 4. 异常User-Agent检测
             if detect_abnormal_ua(user_agent):
@@ -455,8 +504,9 @@ def create_app(config_name=None) -> Flask:
                     
                     abort(403, description="请求包含恶意内容")
             
-            # 6. 记录请求信息（可选）
-            app.logger.info(f"防护扫描通过: {client_ip} | 剩余请求: {remaining} | UA: {user_agent}")
+            # 6. 记录请求信息（可选；静态资源豁免时 remaining 为 None）
+            remaining_info = f"{remaining}" if remaining is not None else "静态豁免"
+            app.logger.info(f"防护扫描通过: {client_ip} | 剩余请求: {remaining_info} | UA: {user_agent}")
             
         app.logger.info("全局防护扫描中间件注册完成")
     except Exception as e:
@@ -530,8 +580,11 @@ def _register_routes(app: Flask) -> None:
         log_request_details(app.logger, request, 'info', 
                            f"用户访问页面: {page_name} ({user_status})")
         
-        # 渲染入口页面，传递页面标识和用户状态
-        return render_template('index.html', page=page_name)
+        # 渲染入口页面，传递页面标识、用户状态和音乐解析默认偏好
+        from config import current_config as _cfg
+        return render_template('index.html', page=page_name,
+                               default_parse_channel=getattr(_cfg, 'DEFAULT_PARSE_CHANNEL', 'self'),
+                               default_parse_method=getattr(_cfg, 'DEFAULT_PARSE_METHOD', 'link'))
     
 
     # SPA页面片段加载路由(保护项目真实结构)

@@ -231,6 +231,48 @@ html, body {
 /* ==================== 设置 ==================== */
 .settings-panel { max-width: 440px; }
 .settings-panel .btn { margin-top: 6px; }
+.settings-hint p { font-size: 13px; color: var(--text-dim); line-height: 1.7; }
+.settings-hint code { background: var(--surface-light); padding: 1px 5px; border-radius: 4px; }
+.settings-hint strong { color: var(--color-primary-light); }
+.settings-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+
+.cell-ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.panel > .toolbar h3 { margin: 0; }
+.panel-hint { font-size: 12px; color: var(--text-dim); margin: 0; line-height: 1.7; }
+.panel-hint code { background: var(--surface-light); padding: 1px 5px; border-radius: 4px; }
+.panel-hint strong { color: var(--color-primary-light); }
+
+/* 系统设置：顶部说明+保存按钮一行，分组卡片三列平铺，避免滚动 */
+.settings-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.settings-toolbar .panel-hint { flex: 1; min-width: 0; }
+.settings-toolbar .btn { flex-shrink: 0; }
+#system-config-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+}
+.config-panel { display: flex; flex-direction: column; padding: 14px 16px; }
+.config-panel h3 {
+    font-size: 13px;
+    color: var(--color-primary-light);
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+.config-group-items { display: flex; flex-direction: column; gap: 10px; }
+.config-field label { display: block; font-size: 12px; margin-bottom: 4px; }
+.config-field small { display: block; font-size: 10px; color: var(--text-dim); margin-top: 3px; line-height: 1.4; }
+.config-field .input { width: 100%; padding: 6px 10px; font-size: 12px; }
+.config-field textarea.input { resize: vertical; font-family: inherit; min-height: 52px; }
+.switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.switch input { width: 15px; height: 15px; accent-color: var(--color-primary); cursor: pointer; }
 
 /* ==================== 弹窗 ==================== */
 .modal-mask {
@@ -288,5 +330,8 @@ html, body {
     .logout { margin: 0 0 0 auto; }
     .panel-row { grid-template-columns: 1fr; }
     .stat-grid { grid-template-columns: 1fr; }
+    .settings-panel { max-width: none; }
+    #system-config-form { grid-template-columns: 1fr; }
+    .settings-toolbar { flex-direction: column; align-items: stretch; }
     .content { padding: 16px; }
 }

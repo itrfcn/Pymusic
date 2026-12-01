@@ -140,6 +140,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/player.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/modals.css') }}">
 
+    <!-- 音乐解析页默认偏好（由系统设置决定，SPA 切页时前端读取） -->
+    <script>
+        window.DEFAULT_PARSE_CHANNEL = {{ default_parse_channel | tojson }};
+        window.DEFAULT_PARSE_METHOD = {{ default_parse_method | tojson }};
+    </script>
+
     <script src="{{ url_for('static', filename='js/csrf-guard.js') }}"></script>
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
     <!-- Toast通知容器 -->

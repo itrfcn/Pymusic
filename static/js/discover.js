@@ -113,6 +113,67 @@ function initDiscoverPage() {
         return true;
     }
 
+    // 加载管理员自定义的首页轮播图并初始化轮播
+    async function fetchHomeBanners() {
+        const carousel = document.getElementById('banner-carousel');
+        const track = document.getElementById('carousel-track');
+        const indicatorsBox = document.getElementById('carousel-indicators');
+        if (!carousel || !track || !indicatorsBox) return;
+        try {
+            const data = await fetchData('/music/home_banners');
+            const items = data && data.banners ? data.banners : [];
+            if (!items.length) { carousel.style.display = 'none'; return; }
+
+            track.innerHTML = items.map(function (b, i) {
+                const slide = '<div class="carousel-slide' + (i === 0 ? ' active' : '') + '" style="background-image: url(\'' + window.escapeHtml(b.image_url) + '\')">' +
+                    '<div class="slide-content">' +
+                    '<h2>' + window.escapeHtml(b.title) + '</h2>' +
+                    (b.description ? '<p>' + window.escapeHtml(b.description) + '</p>' : '') +
+                    '</div></div>';
+                return b.link_url
+                    ? '<a href="' + window.escapeHtml(b.link_url) + '" target="_blank" rel="noopener" style="display:contents">' + slide + '</a>'
+                    : slide;
+            }).join('');
+            indicatorsBox.innerHTML = items.map(function (_, i) {
+                return '<span class="indicator' + (i === 0 ? ' active' : '') + '" data-index="' + i + '"></span>';
+            }).join('');
+            carousel.style.display = 'block';
+            initCarousel();
+        } catch (e) {
+            carousel.style.display = 'none';
+        }
+    }
+
+    // 加载管理员自定义的首页推荐歌单
+    async function fetchHomeRecommendations() {
+        const section = document.getElementById('home-recommend');
+        const list = document.getElementById('recommend-list');
+        if (!section || !list) return;
+        try {
+            const data = await fetchData('/music/home_playlists');
+            const items = data && data.playlists ? data.playlists : [];
+            if (!items.length) { section.style.display = 'none'; return; }
+            list.innerHTML = items.map(function (p) {
+                const cover = p.cover_url || 'https://picsum.photos/300/300?random=' + p.netease_id;
+                return '<div class="recommend-card" data-nid="' + window.escapeHtml(p.netease_id) + '">' +
+                    '<span class="recommend-badge">编辑推荐</span>' +
+                    '<img src="' + window.escapeHtml(cover) + '" alt="' + window.escapeHtml(p.name) + '" loading="lazy">' +
+                    '<div class="recommend-body">' +
+                    '<div class="recommend-name">' + window.escapeHtml(p.name) + '</div>' +
+                    (p.description ? '<div class="recommend-desc">' + window.escapeHtml(p.description) + '</div>' : '') +
+                    '</div></div>';
+            }).join('');
+            list.querySelectorAll('.recommend-card').forEach(function (card) {
+                card.addEventListener('click', function () {
+                    showPlaylistDetail(card.dataset.nid);
+                });
+            });
+            section.style.display = 'block';
+        } catch (e) {
+            section.style.display = 'none';
+        }
+    }
+
     // 获取热门歌单数据 - 从API获取并同时处理分类和歌单数据
     async function fetchHotPlaylists() {
         // 防止重复加载
@@ -313,73 +374,70 @@ function initDiscoverPage() {
         });
     }
 
-    // 轮播图功能初始化
+    // 轮播图功能初始化（DOM 由 fetchHomeBanners 动态渲染）
     function initCarousel() {
-        // 获取轮播相关元素
-        const slides = document.querySelectorAll('.carousel-slide');
-        const indicators = document.querySelectorAll('.indicator');
-        const prevBtn = document.querySelector('.carousel-control.prev');
-        const nextBtn = document.querySelector('.carousel-control.next');
-        let currentSlide = 0; // 当前幻灯片索引
-        let slideInterval; // 轮播定时器
+        const carousel = document.querySelector('.banner-carousel');
+        if (!carousel) return;
 
-        // 启动轮播
-        function startSlide() {
-            slideInterval = setInterval(nextSlide, 5000);
+        // SPA 切页会重复执行脚本：清掉旧定时器和旧事件，避免多重轮播
+        if (carousel.dataset.slideTimer) clearInterval(parseInt(carousel.dataset.slideTimer, 10));
+
+        // clone 交互元素以彻底解绑旧监听（slides 由 fetchHomeBanners 重建，无需 clone）
+        ['carousel-control prev', 'carousel-control next'].forEach(function (sel) {
+            const el = carousel.querySelector('.' + sel.split(' ').join('.'));
+            if (el) el.replaceWith(el.cloneNode(true));
+        });
+        carousel.querySelectorAll('.indicator').forEach(function (ind) { ind.replaceWith(ind.cloneNode(true)); });
+
+        const slides = carousel.querySelectorAll('.carousel-slide');
+        const indicators = carousel.querySelectorAll('.indicator');
+        const prevBtn = carousel.querySelector('.carousel-control.prev');
+        const nextBtn = carousel.querySelector('.carousel-control.next');
+        if (!slides.length || !prevBtn || !nextBtn) return;
+
+        let currentSlide = 0;
+        let slideInterval = null;
+
+        function stopSlide() {
+            if (slideInterval) clearInterval(slideInterval);
+            slideInterval = null;
         }
-
-        // 切换到指定幻灯片
+        function startSlide() {
+            if (slides.length < 2) return;
+            stopSlide();
+            slideInterval = setInterval(function () {
+                currentSlide = (currentSlide + 1) % slides.length;
+                goToSlide(currentSlide);
+            }, 5000);
+            carousel.dataset.slideTimer = String(slideInterval);
+        }
         function goToSlide(index) {
-            // 移除所有活跃状态
-            slides.forEach(slide => slide.classList.remove('active'));
+            slides.forEach(s => s.classList.remove('active'));
             indicators.forEach(ind => ind.classList.remove('active'));
-
-            // 设置指定索引的元素为活跃状态
-            slides[index].classList.add('active');
-            indicators[index].classList.add('active');
+            if (slides[index]) slides[index].classList.add('active');
+            if (indicators[index]) indicators[index].classList.add('active');
             currentSlide = index;
         }
 
-        // 切换到下一张幻灯片
-        function nextSlide() {
-            currentSlide = (currentSlide + 1) % slides.length;
-            goToSlide(currentSlide);
-        }
-
-        // 切换到上一张幻灯片
-        function prevSlide() {
-            currentSlide = (currentSlide - 1 + slides.length) % slides.length;
-            goToSlide(currentSlide);
-        }
-
-        // 轮播控制按钮事件监听
-        prevBtn.addEventListener('click', () => {
-            clearInterval(slideInterval);
-            prevSlide();
+        prevBtn.addEventListener('click', function () {
+            stopSlide();
+            goToSlide((currentSlide - 1 + slides.length) % slides.length);
             startSlide();
         });
-
-        nextBtn.addEventListener('click', () => {
-            clearInterval(slideInterval);
-            nextSlide();
+        nextBtn.addEventListener('click', function () {
+            stopSlide();
+            goToSlide((currentSlide + 1) % slides.length);
             startSlide();
         });
-
-        // 指示器点击事件
-        indicators.forEach(indicator => {
-            indicator.addEventListener('click', () => {
-                clearInterval(slideInterval);
-                goToSlide(parseInt(indicator.dataset.index));
+        indicators.forEach(function (indicator) {
+            indicator.addEventListener('click', function () {
+                stopSlide();
+                goToSlide(parseInt(indicator.dataset.index, 10));
                 startSlide();
             });
         });
-
-        // 鼠标悬停暂停轮播
-        const carousel = document.querySelector('.banner-carousel');
-        carousel.addEventListener('mouseenter', () => clearInterval(slideInterval));
+        carousel.addEventListener('mouseenter', stopSlide);
         carousel.addEventListener('mouseleave', startSlide);
-
-        // 启动轮播
         startSlide();
     }
 
@@ -407,9 +465,20 @@ function initDiscoverPage() {
 
     // 显示歌单详情
     async function showPlaylistDetail(playlistId) {
-        // 查找歌单数据
-        const playlist = dataStore.allPlaylists.find(p => p.id === playlistId);
-        if (!playlist) return;
+        // 查找歌单数据；推荐歌单不在热门列表里，用临时对象兜底（歌曲列表仍走 API）
+        let playlist = dataStore.allPlaylists.find(p => p.id == playlistId);
+        if (!playlist) {
+            const card = document.querySelector('.recommend-card[data-nid="' + playlistId + '"]');
+            playlist = {
+                id: playlistId,
+                name: card ? card.querySelector('.recommend-name').textContent : '推荐歌单',
+                cover: card ? card.querySelector('img').src : '',
+                creator: '编辑推荐',
+                playCount: 0,
+                songCount: 0,
+                songs: []
+            };
+        }
 
         // 更新弹窗基础信息
         elements.modalTitle.textContent = `歌单详情 - ${playlist.name}`;
@@ -619,8 +688,13 @@ function initDiscoverPage() {
         // 只加载一次热门歌单数据，同时处理分类和歌单信息
         fetchHotPlaylists();
 
+        // 加载管理员自定义的首页推荐歌单
+        fetchHomeRecommendations();
+
+        // 轮播图/推荐歌单由后台配置，异步加载后再初始化（initCarousel 在 fetchHomeBanners 内调用）
+        fetchHomeBanners();
+
         // 初始化其他功能模块
-        initCarousel();
         initModal();
     }
 

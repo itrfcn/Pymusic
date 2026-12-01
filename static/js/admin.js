@@ -2,7 +2,10 @@
    依赖后端 API：
    - POST /admin/login | /admin/logout | GET /admin/me | PUT /admin/profile
    - GET/POST /admin/users | GET/PUT/DELETE /admin/users/<id> | PUT ban/unban/set_admin | POST remove-admin
-   - GET /admin/playlists | PUT/DELETE /admin/playlists/<id>
+   - GET /admin/playlists | PUT/DELETE /admin/playlists/<id> | GET /admin/playlists/<id>/songs
+   - GET/POST /admin/home_banners | PUT/DELETE /admin/home_banners/<id>
+   - GET/POST /admin/home_playlists | PUT/DELETE /admin/home_playlists/<id>
+   - GET/PUT /admin/settings
    - GET /analytics/dashboard
 */
 (function () {
@@ -67,7 +70,7 @@
 
     /* ---------- 视图切换 ---------- */
 
-    var VIEW_TITLES = { dashboard: '仪表盘', users: '用户管理', playlists: '歌单管理', settings: '账号设置' };
+    var VIEW_TITLES = { dashboard: '仪表盘', users: '用户管理', playlists: '歌单管理', home_playlists: '首页推荐', settings: '系统设置' };
     var currentView = 'dashboard';
 
     function showLogin() {
@@ -93,6 +96,9 @@
         if (name === 'dashboard') loadDashboard();
         if (name === 'users') loadUsers();
         if (name === 'playlists') loadPlaylists();
+        if (name === 'home_banners') loadHomeBanners();
+        if (name === 'home_playlists') loadHomePlaylists();
+        if (name === 'account') loadAccount();
         if (name === 'settings') loadSettings();
     }
 
@@ -161,6 +167,8 @@
         $('#modal-body').innerHTML = '';
         modalOkHandler = null;
         $('#modal-ok').className = 'btn btn-primary';
+        var modal = document.querySelector('.modal');
+        if (modal) modal.style.width = '';
     }
 
     $('#modal-close').addEventListener('click', closeModal);
@@ -303,6 +311,8 @@
             closeModal();
             if (currentView === 'users') loadUsers();
             if (currentView === 'playlists') loadPlaylists();
+            if (currentView === 'home_banners') loadHomeBanners();
+            if (currentView === 'home_playlists') loadHomePlaylists();
         }).catch(function (err) {
             if (!err.handled) toast(err.message || '操作失败', 'error');
         });
@@ -445,6 +455,7 @@
                 '<td>' + (p.song_count != null ? p.song_count : '-') + '</td>' +
                 '<td>' + escHtml(fmtTime(p.create_time)) + '</td>' +
                 '<td><div class="cell-actions">' +
+                '<button class="btn btn-ghost btn-sm" data-act="pl-songs" data-id="' + (p.playlist_id || p.id) + '" data-name="' + escHtml(p.name) + '">查看歌曲</button>' +
                 '<button class="btn btn-ghost btn-sm" data-act="pl-edit" data-id="' + (p.playlist_id || p.id) + '">编辑</button>' +
                 '<button class="btn btn-danger btn-sm" data-act="pl-del" data-id="' + (p.playlist_id || p.id) + '" data-name="' + escHtml(p.name) + '">删除</button>' +
                 '</div></td></tr>';
@@ -461,8 +472,37 @@
             }, true);
         } else if (btn.dataset.act === 'pl-edit') {
             openPlaylistEdit(id);
+        } else if (btn.dataset.act === 'pl-songs') {
+            openPlaylistSongs(id, btn.dataset.name);
         }
     });
+
+    function openPlaylistSongs(id, name) {
+        openModal('歌单歌曲：' + name, '<p class="confirm-text">加载中...</p>', '关闭', closeModal);
+        var modal = document.querySelector('.modal');
+        if (modal) modal.style.width = '900px';  // 歌曲表格 5 列需要更宽（窄屏由 max-width 兜底）
+        api('GET', '/admin/playlists/' + id + '/songs').then(function (resp) {
+            var songs = (resp.data && resp.data.songs) || [];
+            if (!songs.length) {
+                $('#modal-body').innerHTML = '<p class="empty-tip">这个歌单还没有歌曲</p>';
+                return;
+            }
+            var html = '<div class="table-wrap"><table class="data-table"><thead><tr>' +
+                '<th>#</th><th>歌曲</th><th>歌手</th><th>专辑</th><th>添加时间</th>' +
+                '</tr></thead><tbody>' +
+                songs.map(function (s, i) {
+                    return '<tr><td>' + (i + 1) + '</td>' +
+                        '<td>' + escHtml(s.name) + '</td>' +
+                        '<td>' + escHtml(s.artist) + '</td>' +
+                        '<td>' + escHtml(s.album) + '</td>' +
+                        '<td>' + fmtTime(s.add_time) + '</td></tr>';
+                }).join('') +
+                '</tbody></table></div>';
+            $('#modal-body').innerHTML = html;
+        }).catch(function (err) {
+            if (!err.handled) $('#modal-body').innerHTML = '<p class="confirm-text">歌曲列表加载失败</p>';
+        });
+    }
 
     function openPlaylistEdit(id) {
         var row = null;
@@ -490,11 +530,246 @@
         loadPlaylists();
     });
 
-    /* ---------- 账号设置 ---------- */
+    /* ---------- 首页轮播图 ---------- */
 
-    function loadSettings() {
+    var hbCache = [];
+
+    function loadHomeBanners() {
+        api('GET', '/admin/home_banners').then(function (resp) {
+            hbCache = (resp.data && resp.data.items) || [];
+            renderHomeBanners(hbCache);
+        }).catch(function (err) {
+            if (!err.handled) toast('轮播图加载失败', 'error');
+        });
+    }
+
+    function renderHomeBanners(items) {
+        var tbody = $('#hb-table tbody');
+        var empty = $('#hb-table').parentElement.querySelector('.empty-tip');
+        if (!items.length) {
+            tbody.innerHTML = '';
+            if (empty) empty.classList.remove('hidden');
+            return;
+        }
+        if (empty) empty.classList.add('hidden');
+        tbody.innerHTML = items.map(function (b) {
+            return '<tr>' +
+                '<td>' + b.id + '</td>' +
+                '<td>' + escHtml(b.title) + '</td>' +
+                '<td class="cell-ellipsis" title="' + escHtml(b.image_url) + '">' + escHtml(b.image_url) + '</td>' +
+                '<td>' + escHtml(b.link_url || '-') + '</td>' +
+                '<td>' + (b.sort_order || 0) + '</td>' +
+                '<td>' + (b.status ? '<span class="tag tag-ok">显示</span>' : '<span class="tag">隐藏</span>') + '</td>' +
+                '<td><div class="cell-actions">' +
+                '<button class="btn btn-ghost btn-sm" data-act="hb-edit" data-id="' + b.id + '">编辑</button>' +
+                '<button class="btn btn-danger btn-sm" data-act="hb-del" data-id="' + b.id + '" data-name="' + escHtml(b.title) + '">删除</button>' +
+                '</div></td></tr>';
+        }).join('');
+    }
+
+    function openHomeBannerEdit(item) {
+        var isNew = !item;
+        var body =
+            fieldHtml('标题', 'hb-title', 'text', item ? item.title : '') +
+            fieldHtml('图片 URL', 'hb-image', 'text', item ? item.image_url : '') +
+            fieldHtml('跳转链接（可空，如 https://...）', 'hb-link', 'text', item ? (item.link_url || '') : '') +
+            fieldHtml('描述', 'hb-desc', 'text', item ? (item.description || '') : '') +
+            fieldHtml('排序值（越小越靠前）', 'hb-sort', 'number', item ? (item.sort_order || 0) : 0) +
+            '<label class="field switch"><input type="checkbox" id="hb-status"' + (!item || item.status ? ' checked' : '') + '><span>在首页显示</span></label>';
+        openModal(isNew ? '添加轮播图' : '编辑轮播图 #' + item.id, body, '保存', function () {
+            var title = $('#hb-title').value.trim();
+            var image = $('#hb-image').value.trim();
+            if (!title || !image) { toast('标题和图片地址不能为空', 'error'); return; }
+            var payload = {
+                title: title, image_url: image,
+                link_url: $('#hb-link').value.trim(),
+                description: $('#hb-desc').value.trim(),
+                sort_order: parseInt($('#hb-sort').value, 10) || 0,
+                status: $('#hb-status').checked
+            };
+            var url = isNew ? '/admin/home_banners' : '/admin/home_banners/' + item.id;
+            runAction(isNew ? 'POST' : 'PUT', url, payload, isNew ? '添加成功' : '保存成功');
+        });
+    }
+
+    $('#hb-create-btn').addEventListener('click', function () { openHomeBannerEdit(null); });
+
+    $('#hb-table tbody').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        var id = parseInt(btn.dataset.id, 10);
+        if (btn.dataset.act === 'hb-del') {
+            confirmAction('删除轮播图', '确定删除「' + escHtml(btn.dataset.name) + '」吗？', function () {
+                runAction('DELETE', '/admin/home_banners/' + id, null, '删除成功');
+            }, true);
+        } else if (btn.dataset.act === 'hb-edit') {
+            for (var i = 0; i < hbCache.length; i++) {
+                if (hbCache[i].id === id) { openHomeBannerEdit(hbCache[i]); break; }
+            }
+        }
+    });
+
+    /* ---------- 首页推荐歌单 ---------- */
+
+    var hpCache = [];
+
+    function loadHomePlaylists() {
+        api('GET', '/admin/home_playlists').then(function (resp) {
+            hpCache = (resp.data && resp.data.items) || [];
+            renderHomePlaylists(hpCache);
+        }).catch(function (err) {
+            if (!err.handled) toast('首页歌单加载失败', 'error');
+        });
+    }
+
+    function renderHomePlaylists(items) {
+        var tbody = $('#hp-table tbody');
+        var empty = $('#hp-table').parentElement.querySelector('.empty-tip');
+        if (!items.length) {
+            tbody.innerHTML = '';
+            if (empty) empty.classList.remove('hidden');
+            return;
+        }
+        if (empty) empty.classList.add('hidden');
+        tbody.innerHTML = items.map(function (p) {
+            return '<tr>' +
+                '<td>' + p.id + '</td>' +
+                '<td>' + escHtml(p.name) + '</td>' +
+                '<td>' + escHtml(p.netease_id) + '</td>' +
+                '<td>' + (p.sort_order || 0) + '</td>' +
+                '<td>' + (p.status ? '<span class="tag tag-ok">显示</span>' : '<span class="tag">隐藏</span>') + '</td>' +
+                '<td>' + escHtml(fmtTime(p.create_time)) + '</td>' +
+                '<td><div class="cell-actions">' +
+                '<button class="btn btn-ghost btn-sm" data-act="hp-edit" data-id="' + p.id + '">编辑</button>' +
+                '<button class="btn btn-danger btn-sm" data-act="hp-del" data-id="' + p.id + '" data-name="' + escHtml(p.name) + '">删除</button>' +
+                '</div></td></tr>';
+        }).join('');
+    }
+
+    function openHomePlaylistEdit(item) {
+        var isNew = !item;
+        var body =
+            fieldHtml('歌单名称', 'hp-name', 'text', item ? item.name : '') +
+            fieldHtml('网易云歌单ID', 'hp-nid', 'text', item ? item.netease_id : '') +
+            fieldHtml('封面URL（可空）', 'hp-cover', 'text', item ? (item.cover_url || '') : '') +
+            fieldHtml('排序值（越小越靠前）', 'hp-sort', 'number', item ? (item.sort_order || 0) : 0) +
+            '<label class="field"><span>描述（可空）</span>' +
+            '<textarea class="input" id="hp-desc" rows="3">' + escHtml(item ? (item.description || '') : '') + '</textarea></label>' +
+            '<label class="field switch"><input type="checkbox" id="hp-status"' + (!item || item.status ? ' checked' : '') + '><span>在首页显示</span></label>';
+        openModal(isNew ? '添加推荐歌单' : '编辑推荐歌单 #' + item.id, body, '保存', function () {
+            var name = $('#hp-name').value.trim();
+            var nid = $('#hp-nid').value.trim();
+            if (!name || !nid) { toast('歌单名称和网易云ID不能为空', 'error'); return; }
+            var payload = {
+                name: name, netease_id: nid,
+                cover_url: $('#hp-cover').value.trim(),
+                description: $('#hp-desc').value,
+                sort_order: parseInt($('#hp-sort').value, 10) || 0,
+                status: $('#hp-status').checked
+            };
+            var url = isNew ? '/admin/home_playlists' : '/admin/home_playlists/' + item.id;
+            runAction(isNew ? 'POST' : 'PUT', url, payload, isNew ? '添加成功' : '保存成功');
+        });
+    }
+
+    $('#hp-create-btn').addEventListener('click', function () { openHomePlaylistEdit(null); });
+
+    $('#hp-table tbody').addEventListener('click', function (e) {
+        var btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        var id = parseInt(btn.dataset.id, 10);
+        if (btn.dataset.act === 'hp-del') {
+            confirmAction('删除推荐歌单', '确定删除「' + escHtml(btn.dataset.name) + '」吗？', function () {
+                runAction('DELETE', '/admin/home_playlists/' + id, null, '删除成功');
+            }, true);
+        } else if (btn.dataset.act === 'hp-edit') {
+            var item = null;
+            for (var i = 0; i < hpCache.length; i++) {
+                if (hpCache[i].id === id) { item = hpCache[i]; break; }
+            }
+            if (item) openHomePlaylistEdit(item);
+        }
+    });
+
+    /* ---------- 系统设置 ---------- */
+
+    function loadAccount() {
         loadMe().catch(function () {});
     }
+
+    function loadSettings() {
+        loadSystemConfig().catch(function () {});
+    }
+
+    function configField(item) {
+        var id = 'cfg-' + item.key;
+        var value = item.value === null || item.value === undefined ? '' : item.value;
+        var input;
+        if (item.type === 'bool') {
+            input = '<label class="switch"><input type="checkbox" id="' + id + '" data-key="' + escHtml(item.key) + '"' +
+                (value ? ' checked' : '') + '><span></span></label>';
+        } else if (item.type === 'select') {
+            input = '<select class="input" id="' + id + '" data-key="' + escHtml(item.key) + '">' +
+                item.options.map(function (opt) {
+                    return '<option value="' + escHtml(opt) + '"' + (String(value) === String(opt) ? ' selected' : '') + '>' +
+                        escHtml(opt) + '</option>';
+                }).join('') + '</select>';
+        } else if (item.type === 'textarea') {
+            input = '<textarea class="input" id="' + id + '" data-key="' + escHtml(item.key) + '" rows="3">' +
+                escHtml(value) + '</textarea>';
+        } else {
+            input = '<input class="input" type="' + (item.type === 'int' ? 'number' : 'text') + '" id="' + id +
+                '" data-key="' + escHtml(item.key) + '" value="' + escHtml(value) + '"' +
+                (item.min !== undefined ? ' min="' + item.min + '"' : '') +
+                (item.max !== undefined ? ' max="' + item.max + '"' : '') + '>';
+        }
+        return '<div class="config-field">' +
+            '<label for="' + id + '">' + escHtml(item.label) + '</label>' + input +
+            '<small>' + escHtml(item.desc || '') + '</small></div>';
+    }
+
+    function loadSystemConfig() {
+        return api('GET', '/admin/settings').then(function (resp) {
+            var items = (resp.data && resp.data.items) || [];
+            var groups = {};
+            items.forEach(function (item) {
+                (groups[item.group] = groups[item.group] || []).push(item);
+            });
+            // 分组平铺为多列卡片，横向排布避免页面滚动
+            var html = Object.keys(groups).map(function (group) {
+                return '<div class="panel config-panel">' +
+                    '<h3>' + escHtml(group) + '</h3>' +
+                    '<div class="config-group-items">' + groups[group].map(configField).join('') + '</div></div>';
+            }).join('');
+            $('#system-config-form').innerHTML = html || '<p class="confirm-text">暂无可配置项</p>';
+        }).catch(function (err) {
+            $('#system-config-form').innerHTML = '<p class="confirm-text">配置加载失败</p>';
+            throw err;
+        });
+    }
+
+    $('#config-save').addEventListener('click', function () {
+        var payload = {};
+        $$('#system-config-form [data-key]').forEach(function (el) {
+            var key = el.dataset.key;
+            if (el.type === 'checkbox') {
+                payload[key] = el.checked;
+            } else if (el.tagName === 'SELECT') {
+                payload[key] = el.value;
+            } else {
+                payload[key] = el.type === 'number' ? parseInt(el.value, 10) : el.value;
+            }
+        });
+        api('PUT', '/admin/settings', payload).then(function () {
+            // 解析默认偏好同步到当前页面全局变量，切到解析页立即生效，无需刷新
+            if (payload.DEFAULT_PARSE_CHANNEL) window.DEFAULT_PARSE_CHANNEL = payload.DEFAULT_PARSE_CHANNEL;
+            if (payload.DEFAULT_PARSE_METHOD) window.DEFAULT_PARSE_METHOD = payload.DEFAULT_PARSE_METHOD;
+            toast('设置已保存并立即生效', 'success');
+            return loadSystemConfig();
+        }).catch(function (err) {
+            if (!err.handled) toast(err.message || '保存失败', 'error');
+        });
+    });
 
     $('#setting-save').addEventListener('click', function () {
         var username = $('#setting-username').value.trim();

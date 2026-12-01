@@ -328,7 +328,7 @@ async function removeSongFromPlaylist(songId) {
 
         // 获取更新后的歌曲数量并更新侧边栏
         const totalSongs = document.querySelectorAll('#pl-songs-list tr').length;
-        updateSidebarPlaylist(playlistId, null, totalSongs);
+        updateSidebarPlaylistInfo(playlistId, null, totalSongs);
 
         showToast('歌曲已从歌单中移除');
 
@@ -352,7 +352,7 @@ async function removeSongFromPlaylist(songId) {
                 }
 
                 // 更新侧边栏歌曲数量
-                updateSidebarPlaylist(playlistId, null, totalSongs);
+                updateSidebarPlaylistInfo(playlistId, null, totalSongs);
 
                 // 即使出现错误，也尝试重新加载歌单详情以确保数据一致性
                 window.lastPlaylistId = null;
@@ -538,10 +538,21 @@ async function deletePlaylist() {
             showToast('歌单删除成功');
         }
 
-        // 重定向到歌单列表页
+        // 删除成功后：关闭模态框、刷新侧边栏歌单，SPA 跳回发现页
+        // （不整页刷新，保持播放器状态与页面体验）
+        closeAllModals();
+        document.body.style.overflow = '';
+        if (typeof window.updateSidebarPlaylist === 'function') {
+            window.updateSidebarPlaylist();
+        }
         setTimeout(() => {
-            window.location.href = '/';
-        }, 1000);
+            if (typeof window.loadPage === 'function') {
+                window.loadPage('/');
+            } else {
+                // 兜底：SPA 路由不可用时才整页跳转
+                window.location.href = '/';
+            }
+        }, 600);
     } catch (error) {
         // 显示错误消息
         showToast(error.message || '删除歌单失败', 'error');
@@ -549,8 +560,10 @@ async function deletePlaylist() {
 }
 
 
-// 更新侧边栏中歌单名称的函数
-function updateSidebarPlaylist(playlistId, newName = null, newSongCount = null) {
+// 更新侧边栏中歌单名称/数量的函数
+// 注意：不能叫 updateSidebarPlaylist —— main.js 里同名函数（全量刷新侧边栏歌单列表）
+// 会被这里的全局函数声明覆盖，导致删除歌单后侧边栏无法刷新
+function updateSidebarPlaylistInfo(playlistId, newName = null, newSongCount = null) {
     // 查找侧边栏中对应歌单ID的元素
     const playlistLinks = document.querySelectorAll('.playlist-nav-link[data-playlist-id="' + playlistId + '"]');
 
@@ -595,7 +608,7 @@ function updateSidebarPlaylist(playlistId, newName = null, newSongCount = null) 
 
 // 保持向后兼容
 function updateSidebarPlaylistName(playlistId, newName) {
-    updateSidebarPlaylist(playlistId, newName);
+    updateSidebarPlaylistInfo(playlistId, newName);
 }
 
 // 显示Toast通知 - 使用更简洁的方式

@@ -13,9 +13,7 @@
         <p>✅ 热门排行榜 - 实时获取和展示各类音乐排行榜</p>
         <p>✅ 播放历史 - 记录您的听歌历史，方便再次收听</p>
         <p>【开发计划】</p>
-        <p>🎯 优化音乐解析稳定性和速度</p>
-        <p>🎯 增强歌单管理功能</p>
-        <p>🎯 改进播放器体验</p>
+        <p>🎯 暂无</p>
         <p>我们正在持续优化和扩展平台功能，为您提供更稳定、更便捷的音乐工具服务！</p>
         <p>【本站源码已开源】</p>
         <p>项目地址：<a href="https://github.com/itrfcn/Pymusic" target="_blank">https://github.com/itrfcn/Pymusic</a></p>
@@ -78,7 +76,7 @@
                 </div>
                 <div class="request-tab">
                     <div class="tab-label">JavaScript</div>
-                    <pre class="request-code">fetch('hhttps://music.686909.xyz/music/jx?ids=2663425278&level=standard&type=json')
+                    <pre class="request-code">fetch('https://music.686909.xyz/music/jx?ids=2663425278&level=standard&type=json')
   .then(response => response.json())
   .then(data => console.log(data));</pre>
                 </div>
@@ -347,3 +345,12 @@
 </div>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/about.css') }}">
+<script>
+    // API 请求示例中的站点地址自动识别为当前访问的域名
+    (function () {
+        var fixed = 'https://music.686909.xyz';
+        document.querySelectorAll('.about-container .request-code').forEach(function (el) {
+            el.textContent = el.textContent.split(fixed).join(window.location.origin);
+        });
+    })();
+</script>

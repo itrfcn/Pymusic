@@ -7,7 +7,7 @@
     
     <!-- 主体内容区域：包含核心功能模块 -->
     <main class="parser-main">
-        <!-- 解析方式选择：歌曲解析/歌单解析切换 -->
+        <!-- 解析方式选择：歌曲解析/歌单解析切换（解析通道由管理员后台统一设置） -->
         <div class="parse-methods">
             <h2 class="section-title">选择解析方式</h2>
             <div class="method-selector">
@@ -15,7 +15,7 @@
                 <button class="method-tab" data-method="playlist">歌单解析</button>
             </div>
         </div>
-        
+
         <!-- 解析表单：输入框、音质选择、解析按钮 -->
         <div class="parse-form">
             <div class="input-section">
@@ -39,6 +39,7 @@
         <!-- 结果展示区域：初始显示提示，解析后展示结果 -->
         <div id="resultContainer" class="result-container">
             <div id="initialHint" class="initial-hint" style="display: block;">
+                <span class="hint-glyph">♪</span>
                 <p>请在上方输入网易云音乐链接或ID进行解析</p>
             </div>
         </div>
@@ -51,7 +52,7 @@
         
         <!-- 支持格式区域：展示可解析的链接/ID格式 -->
         <div class="supported-formats">
-            <h2 class="section-title">📋 支持格式</h2>
+            <h2 class="section-title">支持的链接格式</h2>
             <ul class="format-list">
                 <li>music.163.com/song?id=xxx</li>
                 <li>y.music.163.com/m/song/xxx</li>

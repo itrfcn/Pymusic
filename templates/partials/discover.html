@@ -1,39 +1,21 @@
 <div class="music-discovery">
     <!-- 顶部Banner轮播 -->
-    <div class="banner-carousel">
-        <div class="carousel-track">
-            <div class="carousel-slide active" style="background-image: url('https://picsum.photos/id/1035/1200/400')">
-                <div class="slide-content">
-                    <h2>夏日音乐盛宴</h2>
-                    <p>精选夏日热门单曲，陪你度过炎炎夏日</p>
-                </div>
-            </div>
-            <div class="carousel-slide" style="background-image: url('https://picsum.photos/id/1072/1200/400')">
-                <div class="slide-content">
-                    <h2>经典摇滚回顾</h2>
-                    <p>那些影响一代人的摇滚传奇</p>
-                </div>
-            </div>
-            <div class="carousel-slide" style="background-image: url('https://picsum.photos/id/1082/1200/400')">
-                <div class="slide-content">
-                    <h2>治愈系民谣</h2>
-                    <p>用温柔旋律抚平你的疲惫</p>
-                </div>
-            </div>
-        </div>
-
+    <div class="banner-carousel" id="banner-carousel" style="display: none;">
+        <div class="carousel-track" id="carousel-track"></div>
         <!-- 轮播控制 -->
         <button class="carousel-control prev"></button>
         <button class="carousel-control next"></button>
-        <div class="carousel-indicators">
-            <span class="indicator active" data-index="0"></span>
-            <span class="indicator" data-index="1"></span>
-            <span class="indicator" data-index="2"></span>
-        </div>
+        <div class="carousel-indicators" id="carousel-indicators"></div>
     </div>
 
     <!-- 内容区域 -->
     <div class="discovery-content">
+
+        <!-- 编辑推荐（管理员自定义歌单） -->
+        <section class="home-recommend" id="home-recommend" style="display: none;">
+            <h2 class="section-title">编辑推荐</h2>
+            <div class="recommend-grid" id="recommend-list"></div>
+        </section>
 
         <!-- 分类标签 (将动态生成) -->
         <div class="music-categories">

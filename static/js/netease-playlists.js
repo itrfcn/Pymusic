@@ -498,48 +498,29 @@ function initNeteasePlaylistsPage() {
             const tracks = playlist.tracks || playlist['t-tracks'] || [];
             const songIds = tracks.map(track => track.id);
 
-            // 批量添加歌曲到歌单 - 并行处理优化
-            let successCount = 0;
-            let failCount = 0;
-
-            // 定义每批处理的歌曲数量
-            const batchSize = 10;
-
-            // 分批处理歌曲
-            for (let i = 0; i < songIds.length; i += batchSize) {
-                const batch = songIds.slice(i, i + batchSize);
-
-                // 创建并行请求
-                const requests = batch.map(songId => {
-                    return fetch(`/user/playlist/${newPlaylistId}/add_song`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            song_id: songId
-                        })
-                    }).then(response => response.json())
-                      .then(addResult => {
-                          if (addResult.message === '歌曲添加成功') {
-                              successCount++;
-                          } else {
-                              failCount++;
-                              console.warn(`添加歌曲 ${songId} 失败: ${addResult.message || '未知错误'}`);
-                          }
-                      })
-                      .catch(error => {
-                          failCount++;
-                          console.error(`添加歌曲 ${songId} 时发生错误:`, error);
-                      });
+            // 批量添加：单次请求由后端批量插入（重复歌曲由数据库唯一约束跳过）
+            let added = 0;
+            try {
+                const addResponse = await fetch(`/user/playlist/${newPlaylistId}/add_songs`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ song_ids: songIds })
                 });
-
-                // 等待当前批次所有请求完成
-                await Promise.allSettled(requests);
+                const addResult = await addResponse.json();
+                if (!addResponse.ok) {
+                    throw new Error(addResult.message || `HTTP ${addResponse.status}`);
+                }
+                added = addResult.added || 0;
+            } catch (addError) {
+                console.error('批量添加歌曲失败:', addError);
+                showToast('转存歌曲时出错: ' + addError.message, 'error');
+                return;
             }
 
             // 在控制台输出添加结果
-            console.log(`歌曲添加完成: 成功 ${successCount} 首，失败 ${failCount} 首`);
+            console.log(`歌曲添加完成: 新增 ${added}/${songIds.length} 首`);
 
             // 显示成功消息
             showToast('歌单转存成功!', 'success');

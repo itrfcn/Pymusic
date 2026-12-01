@@ -272,6 +272,219 @@ def update_admin_profile():
         }), 500
 
 
+# 管理员接口：获取系统设置
+@admin_bp.route('/settings', methods=['GET'])
+@admin_required
+def get_system_settings():
+    """获取后台可配置项及当前生效值"""
+    try:
+        from apps.tool import system_config as sc
+        current_values = sc.get_current_values()
+        items = []
+        for item in sc.CONFIG_ITEMS:
+            row = dict(item)
+            row['value'] = current_values.get(item['key'], '')
+            row.pop('target', None)
+            items.append(row)
+        return jsonify({'code': 200, 'msg': '获取系统设置成功', 'data': {'items': items}}), 200
+    except Exception as e:
+        current_app.logger.error(f"获取系统设置错误: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误，请稍后重试', 'data': None}), 500
+
+
+# 管理员接口：保存系统设置
+@admin_bp.route('/settings', methods=['PUT'])
+@admin_required
+def update_system_settings():
+    """保存系统设置（持久化到数据库 + 立即生效）"""
+    try:
+        from apps.tool import system_config as sc
+        data = request.get_json(silent=True) or {}
+        if not data:
+            return jsonify({'code': 400, 'msg': '没有可更新的配置项', 'data': None}), 400
+
+        # 先全部校验，避免部分写入
+        normalized = {}
+        for key, value in data.items():
+            try:
+                normalized[key] = sc.normalize(key, value)
+            except ValueError as e:
+                return jsonify({'code': 400, 'msg': str(e), 'data': None}), 400
+
+        from flask import current_app as _app
+        for key, value in normalized.items():
+            sc.save_config(key, value)
+            sc.apply_config(key, value, _app)
+
+        current_app.logger.info(f"管理员更新系统设置成功: {', '.join(normalized.keys())}")
+        return jsonify({'code': 200, 'msg': '系统设置已保存并生效', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"保存系统设置错误: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误，请稍后重试', 'data': None}), 500
+
+
+# 管理员接口：首页轮播图 CRUD
+@admin_bp.route('/home_banners', methods=['GET'])
+@admin_required
+def admin_home_banners():
+    try:
+        with Mysql() as mysql:
+            rows = mysql.sql(
+                '''SELECT id, title, description, image_url, link_url, sort_order, status, create_time
+                   FROM home_banner ORDER BY sort_order ASC, id DESC'''
+            )
+        return jsonify({'code': 200, 'msg': '获取轮播图成功', 'data': {'items': rows or []}}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员获取轮播图失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+@admin_bp.route('/home_banners', methods=['POST'])
+@admin_required
+def admin_add_home_banner():
+    try:
+        data = request.get_json(silent=True) or {}
+        title = (data.get('title') or '').strip()
+        image_url = (data.get('image_url') or '').strip()
+        if not title or not image_url:
+            return jsonify({'code': 400, 'msg': '标题和图片地址不能为空', 'data': None}), 400
+        try:
+            sort_order = int(data.get('sort_order', 0))
+        except (ValueError, TypeError):
+            return jsonify({'code': 400, 'msg': '排序值必须是整数', 'data': None}), 400
+        with Mysql() as mysql:
+            mysql.sql(
+                '''INSERT INTO home_banner (title, description, image_url, link_url, sort_order, status)
+                   VALUES (%s, %s, %s, %s, %s, %s)''',
+                [title, (data.get('description') or '').strip(), image_url,
+                 (data.get('link_url') or '').strip(), sort_order, 1 if data.get('status', True) else 0]
+            )
+        current_app.logger.info(f"管理员新增首页轮播: {title}")
+        return jsonify({'code': 200, 'msg': '添加成功', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员新增轮播图失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+@admin_bp.route('/home_banners/<int:item_id>', methods=['PUT', 'DELETE'])
+@admin_required
+def admin_edit_home_banner(item_id):
+    try:
+        with Mysql() as mysql:
+            existing = mysql.sql('SELECT id FROM home_banner WHERE id = %s', [item_id])
+            if not existing:
+                return jsonify({'code': 404, 'msg': '轮播图不存在', 'data': None}), 404
+            if request.method == 'DELETE':
+                mysql.sql('DELETE FROM home_banner WHERE id = %s', [item_id])
+                current_app.logger.info(f"管理员删除首页轮播 {item_id}")
+                return jsonify({'code': 200, 'msg': '删除成功', 'data': None}), 200
+
+            data = request.get_json(silent=True) or {}
+            title = (data.get('title') or '').strip()
+            image_url = (data.get('image_url') or '').strip()
+            if not title or not image_url:
+                return jsonify({'code': 400, 'msg': '标题和图片地址不能为空', 'data': None}), 400
+            try:
+                sort_order = int(data.get('sort_order', 0))
+            except (ValueError, TypeError):
+                return jsonify({'code': 400, 'msg': '排序值必须是整数', 'data': None}), 400
+            mysql.sql(
+                '''UPDATE home_banner SET title=%s, description=%s, image_url=%s,
+                   link_url=%s, sort_order=%s, status=%s WHERE id=%s''',
+                [title, (data.get('description') or '').strip(), image_url,
+                 (data.get('link_url') or '').strip(), sort_order,
+                 1 if data.get('status', True) else 0, item_id]
+            )
+        current_app.logger.info(f"管理员修改首页轮播 {item_id}")
+        return jsonify({'code': 200, 'msg': '保存成功', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员操作轮播图失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：首页推荐歌单列表
+@admin_bp.route('/home_playlists', methods=['GET'])
+@admin_required
+def admin_home_playlists():
+    try:
+        with Mysql() as mysql:
+            rows = mysql.sql(
+                '''SELECT id, name, cover_url, description, netease_id, sort_order, status, create_time
+                   FROM home_playlist ORDER BY sort_order ASC, id DESC'''
+            )
+        return jsonify({'code': 200, 'msg': '获取首页歌单成功', 'data': {'items': rows or []}}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员获取首页歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：新增首页推荐歌单
+@admin_bp.route('/home_playlists', methods=['POST'])
+@admin_required
+def admin_add_home_playlist():
+    try:
+        data = request.get_json(silent=True) or {}
+        name = (data.get('name') or '').strip()
+        netease_id = str(data.get('netease_id') or '').strip()
+        if not name or not netease_id:
+            return jsonify({'code': 400, 'msg': '歌单名称和网易云歌单ID不能为空', 'data': None}), 400
+        try:
+            sort_order = int(data.get('sort_order', 0))
+        except (ValueError, TypeError):
+            return jsonify({'code': 400, 'msg': '排序值必须是整数', 'data': None}), 400
+
+        with Mysql() as mysql:
+            mysql.sql(
+                '''INSERT INTO home_playlist (name, cover_url, description, netease_id, sort_order, status)
+                   VALUES (%s, %s, %s, %s, %s, %s)''',
+                [name, (data.get('cover_url') or '').strip(), (data.get('description') or '').strip(),
+                 netease_id, sort_order, 1 if data.get('status', True) else 0]
+            )
+        current_app.logger.info(f"管理员新增首页歌单: {name}")
+        return jsonify({'code': 200, 'msg': '添加成功', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员新增首页歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：修改/删除首页推荐歌单
+@admin_bp.route('/home_playlists/<int:item_id>', methods=['PUT', 'DELETE'])
+@admin_required
+def admin_edit_home_playlist(item_id):
+    try:
+        with Mysql() as mysql:
+            existing = mysql.sql('SELECT id FROM home_playlist WHERE id = %s', [item_id])
+            if not existing:
+                return jsonify({'code': 404, 'msg': '歌单不存在', 'data': None}), 404
+
+            if request.method == 'DELETE':
+                mysql.sql('DELETE FROM home_playlist WHERE id = %s', [item_id])
+                current_app.logger.info(f"管理员删除首页歌单 {item_id}")
+                return jsonify({'code': 200, 'msg': '删除成功', 'data': None}), 200
+
+            data = request.get_json(silent=True) or {}
+            name = (data.get('name') or '').strip()
+            netease_id = str(data.get('netease_id') or '').strip()
+            if not name or not netease_id:
+                return jsonify({'code': 400, 'msg': '歌单名称和网易云歌单ID不能为空', 'data': None}), 400
+            try:
+                sort_order = int(data.get('sort_order', 0))
+            except (ValueError, TypeError):
+                return jsonify({'code': 400, 'msg': '排序值必须是整数', 'data': None}), 400
+
+            mysql.sql(
+                '''UPDATE home_playlist SET name=%s, cover_url=%s, description=%s,
+                   netease_id=%s, sort_order=%s, status=%s WHERE id=%s''',
+                [name, (data.get('cover_url') or '').strip(), (data.get('description') or '').strip(),
+                 netease_id, sort_order, 1 if data.get('status', True) else 0, item_id]
+            )
+        current_app.logger.info(f"管理员修改首页歌单 {item_id}")
+        return jsonify({'code': 200, 'msg': '保存成功', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员操作首页歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
 # 管理员接口：获取所有用户列表
 @admin_bp.route('/users', methods=['GET'])
 @admin_required
@@ -1049,6 +1262,66 @@ def get_all_playlists():
             
     except Exception as e:
         current_app.logger.error(f"管理员获取所有歌单错误: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误，请稍后重试', 'data': None}), 500
+
+
+# 管理员接口：查看歌单内的歌曲（普通用户的 /user/playlist/<id> 有归属校验，管理员无法使用）
+@admin_bp.route('/playlists/<int:playlist_id>/songs', methods=['GET'])
+@admin_required
+def get_playlist_songs(playlist_id):
+    """管理员查看任意歌单中的歌曲列表"""
+    try:
+        with Mysql() as mysql:
+            playlist = mysql.sql(
+                "SELECT id, name FROM playlist WHERE id = %s AND deleted = 0",
+                [playlist_id]
+            )
+            if not playlist:
+                return jsonify({'code': 404, 'msg': '歌单不存在', 'data': None}), 404
+
+            songs = mysql.sql(
+                """SELECT ps.song_id, ps.add_time
+                   FROM playlist_song ps
+                   WHERE ps.playlist_id = %s
+                   ORDER BY ps.add_time DESC""",
+                [playlist_id]
+            )
+
+            # 批量获取歌曲详情；外部接口失败时降级为只显示歌曲 ID
+            detail_map = {}
+            if songs:
+                try:
+                    from apps.music import get_songs_detail
+                    song_ids = [s['song_id'] for s in songs]
+                    for i in range(0, len(song_ids), 50):
+                        result = get_songs_detail(song_ids[i:i + 50])
+                        songs_batch = result.get('songs') if result and result.get('code') == 200 else None
+                        if isinstance(songs_batch, list):
+                            for song in songs_batch:
+                                if song and 'id' in song:
+                                    detail_map[song['id']] = song
+                except Exception as e:
+                    current_app.logger.error(f"管理员获取歌单歌曲详情失败: {str(e)}")
+
+            enriched = []
+            for s in songs:
+                d = detail_map.get(s['song_id'], {})
+                enriched.append({
+                    'song_id': s['song_id'],
+                    'name': d.get('name') or f"歌曲ID: {s['song_id']}",
+                    'artist': '/'.join([ar.get('name', '') for ar in d.get('ar', []) if ar.get('name')]) or '未知歌手',
+                    'album': (d.get('al') or {}).get('name') or '-',
+                    'add_time': s['add_time']
+                })
+
+            return jsonify({
+                'code': 200,
+                'msg': '获取歌单歌曲成功',
+                'data': {'playlist': playlist[0], 'songs': enriched, 'total': len(enriched)}
+            }), 200
+
+    except Exception as e:
+        current_app.logger.error(f"管理员查看歌单歌曲错误: {str(e)}")
         return jsonify({'code': 500, 'msg': '系统错误，请稍后重试', 'data': None}), 500
 
 

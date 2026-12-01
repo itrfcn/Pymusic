@@ -47,13 +47,23 @@ function downloadMusicFile(url, songName) {
 }
 // 全局页面对象：存储所有状态和功能
 window.myMusicPage = {
-    currentMethod: 'link', // 默认解析方式：歌曲解析
-    currentTracks: [],     // 存储当前歌单的歌曲列表，用于播放
+    currentMethod: 'link',   // 默认解析方式：歌曲解析
+    currentChannel: 'self',  // 解析通道：self（自建接口） / meting
+    currentTracks: [],       // 存储当前歌单的歌曲列表，用于播放
 
     // 页面初始化函数
     init: function() {
         // 1. 解析方式切换：改用 document 级事件委托（见文件末尾 bindMethodTabs），
         //    这样即使标签被 SPA 重新渲染、或本脚本重复注入，切换仍然有效。
+
+        // 解析通道与默认方式由管理员后台统一设置，用户不可自行切换
+        const prefChannel = window.DEFAULT_PARSE_CHANNEL || 'self';
+        const prefMethod = window.DEFAULT_PARSE_METHOD || 'link';
+        window.myMusicPage.currentChannel = (prefChannel === 'meting') ? 'meting' : 'self';
+        window.myMusicPage.currentMethod = (prefMethod === 'playlist') ? 'playlist' : 'link';
+        document.querySelectorAll('.wy-music-parser .method-tab').forEach(function (t) {
+            t.classList.toggle('active', t.dataset.method === window.myMusicPage.currentMethod);
+        });
 
     // 初始化时根据默认解析方式设置下拉框显示状态
     const qualitySelect = document.getElementById('qualitySelect');
@@ -68,6 +78,8 @@ window.myMusicPage = {
     // 3. 输入框回车事件：按Enter键也能触发解析
     const musicInput = document.getElementById('musicInput');
     if (musicInput) {
+        musicInput.placeholder = window.myMusicPage.currentMethod === 'playlist'
+            ? '请输入歌单链接或ID' : '请输入网易云音乐链接或ID';
         musicInput.onkeypress = function(e) {
             if (e.key === 'Enter') window.myMusicPage.parseMusic();
         };
@@ -94,7 +106,14 @@ window.myMusicPage = {
         const parsedContent = window.myMusicPage.parseInputContent(input);
 
         try {
-            // 根据解析结果分发到对应解析函数
+            // Meting 通道：歌曲/歌单都走 /music/meting
+            if (window.myMusicPage.currentChannel === 'meting') {
+                await window.myMusicPage.parseWithMeting(
+                    parsedContent.status === 'success' ? parsedContent.id : input
+                );
+                return;
+            }
+            // 自建通道：按解析方式分发
             if (window.myMusicPage.currentMethod === 'link') {
                 await window.myMusicPage.parseSong(parsedContent.id); // 解析歌曲
             } else if (window.myMusicPage.currentMethod === 'playlist') {
@@ -253,6 +272,67 @@ window.myMusicPage = {
     },
 
     /**
+     * Meting 通道解析：根据当前解析方式请求 /music/meting
+     * @param {string} id - 歌曲ID或歌单ID
+     */
+    parseWithMeting: async function(id) {
+        try {
+            const type = window.myMusicPage.currentMethod === 'playlist' ? 'playlist' : 'song';
+            const response = await fetch(`/music/meting?type=${type}&id=${encodeURIComponent(id)}`);
+            const data = await response.json();
+            window.myMusicPage.hideStatus();
+
+            if (data.code !== 200) {
+                window.myMusicPage.showError(data.message || 'Meting 解析失败');
+                return;
+            }
+
+            if (type === 'song') {
+                const s = data.song;
+                // Meting 音频走本地代理（避免跨域），封面也走代理
+                const songInfo = {
+                    id: s.id,
+                    name: s.name,
+                    ar_name: s.artist,
+                    al_name: s.album,
+                    pic: s.pic ? `/music/meting/audio?type=pic&id=${encodeURIComponent(s.id)}` : '',
+                    level: 'Meting',
+                    size: '在线音频',
+                    url: s.url ? `/music/meting/audio?type=url&id=${encodeURIComponent(s.id)}` : ''
+                };
+                window.myMusicPage.currentTracks = [{
+                    id: s.id, name: s.name,
+                    ar: [{ name: s.artist }],
+                    al: { name: s.album, picUrl: songInfo.pic },
+                    streamUrl: songInfo.url  // 让底部播放器直接走 Meting 本地代理
+                }];
+                window.myMusicPage.renderSongResult(songInfo);
+            } else {
+                // 歌单：把 Meting 返回的 url 改成本地代理，保证能播放
+                const tracks = (data.tracks || []).map(t => ({
+                    id: t.id,
+                    name: t.name,
+                    artists: [{ name: t.artist }],
+                    album: { name: t.album, picUrl: t.pic ? `/music/meting/audio?type=pic&id=${encodeURIComponent(t.id)}` : '' },
+                    streamUrl: `/music/meting/audio?type=url&id=${encodeURIComponent(t.id)}`
+                }));
+                window.myMusicPage.currentTracks = tracks;
+                window.myMusicPage.renderPlaylistResult({
+                    id: id,
+                    name: data.playlist.name,
+                    trackCount: tracks.length,
+                    coverImgUrl: data.playlist.coverImgUrl,
+                    creator: data.playlist.creator,
+                    tracks: tracks
+                });
+            }
+        } catch (error) {
+            window.myMusicPage.hideStatus();
+            window.myMusicPage.showError('Meting 解析失败，请检查地址配置或稍后重试');
+        }
+    },
+
+    /**
      * 一键转存歌单：调用接口将歌单添加到用户账户
      * @param {string} playlistId - 歌单ID
      */
@@ -263,7 +343,7 @@ window.myMusicPage = {
             const transferBtn = document.querySelector('.wy-music-parser .wy-playlist-header .play-all-button:nth-of-type(2)');
             const originalText = transferBtn ? transferBtn.innerHTML : '';
             if (transferBtn) {
-                transferBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 转存中...';
+                transferBtn.innerHTML = '转存中...';
                 transferBtn.disabled = true;
             }
 
@@ -304,48 +384,29 @@ window.myMusicPage = {
             const tracks = playlist.tracks || [];
             const songIds = tracks.map(track => track.id).filter(Boolean);
 
-            // 批量添加歌曲到歌单 - 并行处理优化
-            let successCount = 0;
-            let failCount = 0;
-
-            // 定义每批处理的歌曲数量
-            const batchSize = 10;
-
-            // 分批处理歌曲
-            for (let i = 0; i < songIds.length; i += batchSize) {
-                const batch = songIds.slice(i, i + batchSize);
-
-                // 创建并行请求
-                const requests = batch.map(songId => {
-                    return fetch(`/user/playlist/${newPlaylistId}/add_song`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            song_id: songId
-                        })
-                    }).then(response => response.json())
-                      .then(addResult => {
-                          if (addResult.message === '歌曲添加成功') {
-                              successCount++;
-                          } else {
-                              failCount++;
-                              console.warn(`添加歌曲 ${songId} 失败: ${addResult.message || '未知错误'}`);
-                          }
-                      })
-                      .catch(error => {
-                          failCount++;
-                          console.error(`添加歌曲 ${songId} 时发生错误:`, error);
-                      });
+            // 批量添加：单次请求由后端批量插入（重复歌曲由数据库唯一约束跳过）
+            let added = 0;
+            try {
+                const addResponse = await fetch(`/user/playlist/${newPlaylistId}/add_songs`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ song_ids: songIds })
                 });
-
-                // 等待当前批次所有请求完成
-                await Promise.allSettled(requests);
+                const addResult = await addResponse.json();
+                if (!addResponse.ok) {
+                    throw new Error(addResult.message || `HTTP ${addResponse.status}`);
+                }
+                added = addResult.added || 0;
+            } catch (addError) {
+                console.error('批量添加歌曲失败:', addError);
+                showToast('转存歌曲时出错: ' + addError.message, 'error');
+                return;
             }
 
             // 在控制台输出添加结果
-            console.log(`歌曲添加完成: 成功 ${successCount} 首，失败 ${failCount} 首`);
+            console.log(`歌曲添加完成: 新增 ${added}/${songIds.length} 首`);
 
             // 显示成功消息
             showToast('歌单转存成功!', 'success');
@@ -372,7 +433,7 @@ window.myMusicPage = {
             // 恢复按钮状态
             const transferBtn = document.querySelector('.wy-music-parser .wy-playlist-header .play-all-button:nth-of-type(2)');
             if (transferBtn) {
-                transferBtn.innerHTML = '<i class="icon">📥</i> 一键转存';
+                transferBtn.innerHTML = '↓ 一键转存';
                 transferBtn.disabled = false;
             }
         }
@@ -400,10 +461,10 @@ window.myMusicPage = {
         // 调用全局下载函数（避免动态拼接JS的转义问题）
         const downloadBtnClick = `downloadMusicFile('${data.url}', '${window.myMusicPage.escapeHtml(data.name)}-${window.myMusicPage.escapeHtml(data.ar_name)}')`;
 
-        // 封面HTML（有图片显示图片，无图片显示占位符）
-        const coverHtml = data.pic 
-            ? `<img src="${data.pic}" alt="${window.myMusicPage.escapeHtml(data.name)}\封面" onerror="this.onerror=null; const div=document.createElement('div'); div.className='cover-placeholder'; div.textContent='🎵'; this.closest('.cover-img').appendChild(div); this.remove();">`
-            : '<div class="cover-placeholder">🎵</div>';
+        // 封面HTML（有图片显示图片，无图片显示占位符；♪ 为文本符号，可被 CSS 染色）
+        const coverHtml = data.pic
+            ? `<img src="${data.pic}" alt="${window.myMusicPage.escapeHtml(data.name)} 封面" onerror="this.onerror=null; const div=document.createElement('div'); div.className='cover-placeholder'; div.textContent='♪'; this.closest('.cover-img').appendChild(div); this.remove();">`
+            : '<div class="cover-placeholder">♪</div>';
 
         // 拼接HTML结构，渲染到页面
         container.innerHTML = `
@@ -423,11 +484,9 @@ window.myMusicPage = {
                         <!-- 歌曲元信息（音质、大小） -->
                         <div class="song-meta">
                             <span class="meta-item">
-                                <i class="icon">🎵</i>
                                 <span>${data.level}</span>
                             </span>
                             <span class="meta-item">
-                                <i class="icon">📁</i>
                                 <span>${data.size}</span>
                             </span>
                         </div>
@@ -435,11 +494,11 @@ window.myMusicPage = {
                     <!-- 操作按钮（播放、下载） -->
                     <div class="song-actions">
                         <button class="play-button" onclick="event.preventDefault(); ${playBtnClick}; return false;">
-                            <i class="icon">▶</i>
+                            <span class="btn-glyph">►</span>
                             <span>播放</span>
                         </button>
                         <button class="download-button" onclick="event.preventDefault(); ${downloadBtnClick}; return false;">
-                            <i class="icon">⬇</i>
+                            <span class="btn-glyph">↓</span>
                             <span>下载</span>
                         </button>
                     </div>
@@ -464,33 +523,19 @@ window.myMusicPage = {
         const playlistResultDiv = document.createElement('div');
         playlistResultDiv.className = 'playlist-result';
 
-        // 创建歌单头部
+        // 创建歌单头部（样式统一由 CSS 类控制）
         const playlistHeader = document.createElement('div');
         playlistHeader.className = 'wy-playlist-header';
-        playlistHeader.style.display = 'flex';
-        playlistHeader.style.gap = '20px';
-        playlistHeader.style.marginBottom = '20px';
 
         // 创建封面容器
         const playlistCover = document.createElement('div');
         playlistCover.className = 'playlist-cover';
-        playlistCover.style.width = '180px';
-        playlistCover.style.height = '180px';
-        playlistCover.style.borderRadius = '12px';
-        playlistCover.style.overflow = 'hidden';
-        playlistCover.style.backgroundColor = '#f5f5f5';
-        playlistCover.style.display = 'flex';
-        playlistCover.style.alignItems = 'center';
-        playlistCover.style.justifyContent = 'center';
 
         // 添加封面图片或占位符
         if (playlist.coverImgUrl) {
             const img = document.createElement('img');
             img.src = playlist.coverImgUrl;
             img.alt = playlist.name + '封面';
-            img.style.width = '100%';
-            img.style.height = '100%';
-            img.style.objectFit = 'cover';
 
             // 添加错误处理
             img.onerror = function() {
@@ -498,8 +543,7 @@ window.myMusicPage = {
                 playlistCover.innerHTML = '';
                 const placeholder = document.createElement('div');
                 placeholder.className = 'cover-placeholder';
-                placeholder.textContent = '🎵';
-                placeholder.style.fontSize = '48px';
+                placeholder.textContent = '♪';
                 playlistCover.appendChild(placeholder);
             };
 
@@ -507,36 +551,29 @@ window.myMusicPage = {
         } else {
             const placeholder = document.createElement('div');
             placeholder.className = 'cover-placeholder';
-            placeholder.textContent = '🎵';
-            placeholder.style.fontSize = '48px';
+            placeholder.textContent = '♪';
             playlistCover.appendChild(placeholder);
         }
 
         // 创建歌单信息容器
         const playlistInfo = document.createElement('div');
         playlistInfo.className = 'playlist-info';
-        playlistInfo.style.flex = '1';
-        playlistInfo.style.display = 'block';
 
         // 添加歌单标题
         const title = document.createElement('h2');
         title.textContent = playlist.name;
-        title.style.margin = '0 0 10px 0';
-        title.style.fontSize = '1.8rem';
         playlistInfo.appendChild(title);
 
         // 添加创建者信息
         const creator = document.createElement('p');
+        creator.className = 'playlist-creator';
         creator.textContent = '创建者: ' + (playlist.creator?.nickname || '未知');
-        creator.style.margin = '0 0 8px 0';
-        creator.style.color = '#666';
         playlistInfo.appendChild(creator);
 
         // 添加歌曲数量
         const count = document.createElement('p');
+        count.className = 'playlist-count';
         count.textContent = '共 ' + (playlist.trackCount || playlist.tracks?.length || 0) + '首';
-        count.style.margin = '0 0 15px 0';
-        count.style.color = '#666';
         playlistInfo.appendChild(count);
 
         // 创建按钮容器，使播放全部和转存按钮水平排列
@@ -549,9 +586,9 @@ window.myMusicPage = {
         const playAllBtn = document.createElement('button');
         playAllBtn.className = 'play-all-button';
 
-        const playIcon = document.createElement('i');
-        playIcon.className = 'icon';
-        playIcon.textContent = '▶';
+        const playIcon = document.createElement('span');
+        playIcon.className = 'btn-glyph';
+        playIcon.textContent = '►';
         playAllBtn.appendChild(playIcon);
 
         const btnText = document.createElement('span');
@@ -570,9 +607,9 @@ window.myMusicPage = {
         const transferBtn = document.createElement('button');
         transferBtn.className = 'play-all-button'; // 使用与播放全部按钮相同的类
 
-        const transferIcon = document.createElement('i');
-        transferIcon.className = 'icon';
-        transferIcon.textContent = '📥';
+        const transferIcon = document.createElement('span');
+        transferIcon.className = 'btn-glyph';
+        transferIcon.textContent = '↓';
         transferBtn.appendChild(transferIcon);
 
         const transferText = document.createElement('span');
@@ -598,13 +635,10 @@ window.myMusicPage = {
         // 创建歌曲列表容器
         const tracksContainer = document.createElement('div');
         tracksContainer.className = 'tracks-container';
-        tracksContainer.style.overflowX = 'auto';
 
-        // 创建表格
+        // 创建表格（样式统一由 CSS 类控制）
         const table = document.createElement('table');
         table.className = 'tracks-table';
-        table.style.width = '100%';
-        table.style.borderCollapse = 'collapse';
 
         // 创建表头
         const thead = document.createElement('thead');
@@ -612,8 +646,8 @@ window.myMusicPage = {
 
         // 表头单元格
         const headers = [
-            { className: 'col-index', text: '序号'},
-            { className: 'col-title', text: '歌曲名'},
+            { className: 'col-index', text: '#'},
+            { className: 'col-title', text: '歌曲'},
             { className: 'col-artist', text: '歌手'},
             { className: 'col-album', text: '专辑'},
             { className: 'col-action', text: '操作'}
@@ -623,13 +657,6 @@ window.myMusicPage = {
             const th = document.createElement('th');
             th.className = headerData.className;
             th.textContent = headerData.text;
-            th.style.padding = '12px';
-            th.style.textAlign = 'left';
-            th.style.borderBottom = '1px solid #eee';
-            th.style.backgroundColor = '#6c4ab6'; // 修改为紫色背景
-            th.style.color = '#ffffff'; // 设置文字颜色为白色
-            th.style.fontWeight = '500';
-            th.style.cssText += headerData.style;
             headerRow.appendChild(th);
         });
 
@@ -653,84 +680,44 @@ window.myMusicPage = {
 
                 // 创建行
                 const row = document.createElement('tr');
-                row.style.transition = 'background-color 0.2s';
-                row.onmouseenter = function() {
-                    this.style.backgroundColor = 'rgba(108, 74, 182, 0.05)';
-                };
-                row.onmouseleave = function() {
-                    this.style.backgroundColor = 'transparent';
-                };
 
                 // 创建单元格 - 序号
                 const indexCell = document.createElement('td');
                 indexCell.className = 'col-index';
                 indexCell.textContent = index + 1;
-                indexCell.style.padding = '12px';
-                indexCell.style.textAlign = 'center';
-                indexCell.style.borderBottom = '1px solid #eee';
-                indexCell.style.color = '#666';
                 row.appendChild(indexCell);
 
                 // 创建单元格 - 歌曲名
                 const titleCell = document.createElement('td');
                 titleCell.className = 'col-title';
                 titleCell.textContent = trackName;
-                titleCell.style.padding = '12px';
-                titleCell.style.borderBottom = '1px solid #eee';
-                titleCell.style.color = '#333';
                 row.appendChild(titleCell);
 
                 // 创建单元格 - 歌手
                 const artistCell = document.createElement('td');
                 artistCell.className = 'col-artist';
                 artistCell.textContent = trackArtist;
-                artistCell.style.padding = '12px';
-                artistCell.style.borderBottom = '1px solid #eee';
-                artistCell.style.color = '#666';
                 row.appendChild(artistCell);
 
                 // 创建单元格 - 专辑
                 const albumCell = document.createElement('td');
                 albumCell.className = 'col-album';
                 albumCell.textContent = trackAlbum;
-                albumCell.style.padding = '12px';
-                albumCell.style.borderBottom = '1px solid #eee';
-                albumCell.style.color = '#666';
                 row.appendChild(albumCell);
 
                 // 创建单元格 - 操作按钮
                 const actionCell = document.createElement('td');
                 actionCell.className = 'col-action';
-                actionCell.style.padding = '12px';
-                actionCell.style.borderBottom = '1px solid #eee';
 
-                // 创建播放按钮
+                // 创建播放按钮（样式由 CSS 类控制）
                 const playBtn = document.createElement('button');
                 playBtn.className = 'track-play-button';
-                playBtn.style.background = 'none';
-                playBtn.style.border = 'none';
-                playBtn.style.color = '#6c4ab6';
-                playBtn.style.cursor = 'pointer';
-                playBtn.style.fontSize = '1.2rem';
-                playBtn.style.width = '36px';
-                playBtn.style.height = '36px';
-                playBtn.style.borderRadius = '50%';
-                playBtn.style.display = 'flex';
-                playBtn.style.alignItems = 'center';
-                playBtn.style.justifyContent = 'center';
-                playBtn.style.transition = 'background-color 0.2s';
-
-                playBtn.onmouseenter = function() {
-                    this.style.backgroundColor = 'rgba(108, 74, 182, 0.2)';
-                };
-                playBtn.onmouseleave = function() {
-                    this.style.backgroundColor = 'transparent';
-                };
+                playBtn.title = '播放 ' + trackName;
 
                 // 添加播放图标
-                const icon = document.createElement('i');
-                icon.className = 'icon';
-                icon.textContent = '▶';
+                const icon = document.createElement('span');
+                icon.className = 'btn-glyph';
+                icon.textContent = '►';
                 playBtn.appendChild(icon);
 
                 // 添加点击事件
@@ -776,11 +763,13 @@ window.myMusicPage = {
         // 检查是否有底部播放器可用
         if (window.playTrackFromPlaylist) {
             // 标准化歌曲对象格式（适配播放器要求）
+            // 保留 streamUrl：Meting 模式下播放全部也要走 Meting 本地代理，与单首播放行为一致
             const standardizedTracks = window.myMusicPage.currentTracks.map(track => ({
                 id: track.id,
                 name: track.name || '未知歌曲',
                 artists: track.artists || track.ar || [],
-                album: track.album || { picUrl: '' }
+                album: track.album || { picUrl: '' },
+                streamUrl: track.streamUrl || null
             }));
 
             try {
@@ -821,7 +810,11 @@ window.myMusicPage = {
                     picUrl: cover || '',
                     name: '未知专辑'
                 },
-                dt: 0 // 时长（默认0）
+                dt: 0, // 时长（默认0）
+                // Meting 通道：底部播放器直接用本地音频代理，不再请求自建接口
+                streamUrl: window.myMusicPage.currentChannel === 'meting'
+                    ? `/music/meting/audio?type=url&id=${encodeURIComponent(id)}`
+                    : null
             };
 
             try {

@@ -1,4 +1,8 @@
 /* 脚本来源：templates/partials/history.html */
+// 整体包裹为 IIFE：SPA 每次切页都会重新执行本文件，
+// 顶层的 let/const 重复声明会抛错并中断整个脚本（表现为页面一直"加载中"），
+// 包进闭包后每次执行都是独立作用域，重复执行安全
+(function () {
     // 列表项淡入动画
     function animateListItems() {
         const items = document.querySelectorAll('#history-body .music-item:not(.error-item)');
@@ -9,7 +13,7 @@
                 item.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
                 item.style.opacity = '1';
                 item.style.transform = 'translateY(0)';
-            }, index * 50);
+            }, Math.min(index * 12, 400));
         });
     }
 
@@ -98,14 +102,13 @@
     // 当前历史页的标准 track 列表（供点击播放时作为完整播放列表）
     let currentPageHistoryTracks = [];
 
-    // 加载播放历史数据
-    async function loadPlayHistory(page = 1, pageSize = 10) {
+    // 加载播放历史数据（一次全量加载：记录按歌曲去重，数量有限，无需分页）
+    async function loadPlayHistory(page = 1, pageSize = 1000) {
         // 立即尝试获取DOM元素，不使用延迟重试机制
         const loading = document.getElementById('history-loading');
         const noHistory = document.getElementById('no-history');
         const historyList = document.getElementById('history-list');
         const historyBody = document.getElementById('history-body');
-        const pagination = document.getElementById('pagination');
 
         // 元素不存在时直接返回，避免后续代码报错
         if (!loading || !noHistory || !historyList || !historyBody) return;
@@ -126,13 +129,21 @@
 
         // 清空历史记录内容（如果元素存在）
         if (historyBody) historyBody.innerHTML = '';
-        if (pagination) pagination.innerHTML = '';
 
         // 显示骨架屏
         showSkeleton();
 
         try {
-            const response = await fetch(`/user/get_history?page=${page}&page_size=${pageSize}`);
+            // 15 秒超时：外部歌曲详情接口偶发变慢时避免无限转圈
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 15000);
+            let response;
+            try {
+                response = await fetch(`/user/get_history?page=${page}&page_size=${pageSize}`,
+                    { signal: controller.signal });
+            } finally {
+                clearTimeout(timeoutId);
+            }
 
             // 检查是否被重定向到登录页面
             if (response.redirected || response.url.includes('/login')) {
@@ -165,31 +176,51 @@
 
                 // 无论是否标记了has_details，都使用统一的处理逻辑
                 const rows = data.history.map((item, index) => {
-                    const rank = (page - 1) * pageSize + index + 1;
+                    const rank = index + 1;
 
                     // 使用缓存的标准化songInfo，确保与main.js兼容
                     const songInfo = currentPageHistoryTracks[index];
 
                     // 创建列表项
                     const itemElement = document.createElement('div');
-                    itemElement.className = 'music-item';
+                    itemElement.className = 'music-item' + (rank <= 3 ? ' top-rank' : '');
                     itemElement.dataset.songId = item.song_id;
+
+                    // 专辑与时长（时长接口返回毫秒）
+                    const albumName = item.album || '未知专辑';
+                    const durationText = item.duration
+                        ? Math.floor(item.duration / 60000) + ':' + String(Math.floor((item.duration % 60000) / 1000)).padStart(2, '0')
+                        : '--:--';
 
                     itemElement.innerHTML = `
                         <div class="item-content">
                             <div class="item-rank">${rank}</div>
-                            <div class="item-info">
-                                <div class="song-cover">
-                                    <img src="${songInfo.al.picUrl}" alt="${window.escapeHtml(songInfo.name)}">
-                                </div>
-                                <div class="song-details">
-                                    <div class="song-name">${window.escapeHtml(songInfo.name)}</div>
-                                    <div class="song-artist">${window.escapeHtml(songInfo.ar[0].name)}</div>
-                                </div>
+                            <div class="song-cover">
+                                <img src="${songInfo.al.picUrl}" alt="${window.escapeHtml(songInfo.name)}"
+                                     loading="lazy" onerror="this.src='/static/img/logo.png'">
+                                <div class="cover-play"><i class="fa-solid fa-play"></i></div>
                             </div>
+                            <div class="song-details">
+                                <div class="song-name">${window.escapeHtml(songInfo.name)}</div>
+                                <div class="song-artist">${window.escapeHtml(songInfo.ar[0].name)}</div>
+                            </div>
+                            <div class="song-album" title="${window.escapeHtml(albumName)}">${window.escapeHtml(albumName)}</div>
+                            <div class="song-duration">${durationText}</div>
+                            <div class="play-time">${formatTime(item.play_time)}</div>
+                            <button type="button" class="btn-del-history" data-song-id="${item.song_id}" title="从播放历史中删除">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
                         </div>
-                        <div class="play-time">${formatTime(item.play_time)}</div>
                     `;
+
+                    // 添加删除单条事件
+                    const delBtn = itemElement.querySelector('.btn-del-history');
+                    if (delBtn) {
+                        delBtn.addEventListener('click', function (e) {
+                            e.stopPropagation();
+                            deleteHistoryItem(item.song_id, itemElement);
+                        });
+                    }
 
                     // 添加点击事件
                     itemElement.addEventListener('click', function(e) {
@@ -205,10 +236,12 @@
                 rows.forEach(row => {
                     historyBody.appendChild(row);
                 });
-                // 生成分页控件
 
-                // 生成分页控件
-                generatePagination(page, data.total_pages);
+                // 更新页头统计信息
+                const totalEl = document.getElementById('history-total');
+                if (totalEl) totalEl.textContent = data.total;
+                const statsEl = document.getElementById('history-stats');
+                if (statsEl) statsEl.style.display = 'flex';
 
                 // 显示历史记录列表
                 historyList.style.display = 'block';
@@ -222,16 +255,27 @@
         } catch (error) {
                     hideSkeleton();
 
-                    // 简化错误处理，直接使用现有UI元素
-                    if (error.message && (error.message.includes('登录') || error.message.includes('需要'))) {
-                        // 如果是登录相关错误，显示提示信息
-                        const noHistory = document.getElementById('no-history');
-                        if (noHistory) {
+                    const noHistory = document.getElementById('no-history');
+                    if (noHistory) {
+                        if (error.message && (error.message.includes('登录') || error.message.includes('需要'))) {
                             noHistory.innerHTML = `
                                 <p>请先登录后查看播放历史</p>
                                 <a href="/login" class="btn-primary">去登录</a>
                             `;
-                            noHistory.style.display = 'block';
+                        } else {
+                            // 加载失败（超时/网络/服务错误）：给出明确提示和重试入口，避免页面一直空白转圈
+                            noHistory.innerHTML = `
+                                <p>加载播放历史失败，请稍后重试</p>
+                                <button type="button" class="btn-primary" id="history-retry">重新加载</button>
+                            `;
+                        }
+                        noHistory.style.display = 'block';
+                        const retryBtn = document.getElementById('history-retry');
+                        if (retryBtn) {
+                            retryBtn.addEventListener('click', function() {
+                                noHistory.style.display = 'none';
+                                loadPlayHistory();
+                            });
                         }
                     }
                     console.error('加载播放历史失败:', error);
@@ -284,52 +328,116 @@
         return `${year}-${month}-${day}`;
     }
 
-    // 生成分页控件
-    function generatePagination(currentPage, totalPages) {
-        const pagination = document.getElementById('pagination');
-        pagination.innerHTML = '';
+    // 删除单条播放历史
+    async function deleteHistoryItem(songId, itemElement) {
+        try {
+            const resp = await fetch(`/user/history/${encodeURIComponent(songId)}`, { method: 'DELETE' });
+            if (resp.redirected || resp.url.includes('/login')) {
+                window.location.href = '/login';
+                return;
+            }
+            if (!resp.ok) throw new Error(`删除失败: ${resp.status}`);
 
-        // 上一页按钮
-        const prevBtn = document.createElement('button');
-        prevBtn.className = 'page-btn';
-        prevBtn.textContent = '上一页';
-        prevBtn.disabled = currentPage === 1;
-        prevBtn.addEventListener('click', function() {
-            if (currentPage > 1) {
-                loadPlayHistory(currentPage - 1);
+            // 带过渡动画移除该行
+            if (itemElement) {
+                itemElement.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
+                itemElement.style.opacity = '0';
+                itemElement.style.transform = 'translateX(20px)';
+                setTimeout(() => itemElement.remove(), 250);
+            }
+
+            // 更新统计数字
+            const totalEl = document.getElementById('history-total');
+            if (totalEl) totalEl.textContent = Math.max(0, parseInt(totalEl.textContent, 10) - 1);
+
+            // 全部删完后回到空状态
+            setTimeout(() => {
+                if (!document.querySelector('#history-body .music-item')) {
+                    document.getElementById('history-list').style.display = 'none';
+                    document.getElementById('history-stats').style.display = 'none';
+                    document.getElementById('no-history').style.display = 'block';
+                }
+            }, 300);
+        } catch (error) {
+            console.error('删除播放历史失败:', error);
+            showToast('删除失败，请稍后重试', 'error');
+        }
+    }
+
+    // 自定义确认弹窗（复用全局 modal-overlay 样式，替代浏览器原生 confirm）
+    function showConfirmDialog(title, message, confirmText, onConfirm) {
+        // 同一时刻只保留一个确认弹窗
+        const old = document.getElementById('confirm-dialog-overlay');
+        if (old) old.remove();
+
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.id = 'confirm-dialog-overlay';
+        overlay.innerHTML = `
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>${window.escapeHtml(title)}</h3>
+                    <button type="button" class="modal-close-btn" data-act="cancel">
+                        <i class="fa-solid fa-times"></i>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p style="margin:0; color: var(--color-text-secondary);">${window.escapeHtml(message)}</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-cancel" data-act="cancel">取消</button>
+                    <button type="button" class="btn btn-danger" data-act="ok">${window.escapeHtml(confirmText)}</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        overlay.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+
+        const close = () => {
+            overlay.remove();
+            document.body.style.overflow = '';
+        };
+
+        overlay.addEventListener('click', function (e) {
+            const act = e.target.closest('[data-act]');
+            if (act) {
+                const ok = act.dataset.act === 'ok';
+                close();
+                if (ok) onConfirm();
+            } else if (e.target === overlay) {
+                close();
             }
         });
-        pagination.appendChild(prevBtn);
+    }
 
-        // 页码按钮
-        let startPage = Math.max(1, currentPage - 2);
-        let endPage = Math.min(totalPages, startPage + 4);
+    // 清空全部播放历史
+    async function clearAllHistory() {
+        showConfirmDialog('清空播放历史', '确定要清空全部播放历史吗？此操作不可恢复。', '清空', async () => {
+            try {
+                const resp = await fetch('/user/history', { method: 'DELETE' });
+                if (resp.redirected || resp.url.includes('/login')) {
+                    window.location.href = '/login';
+                    return;
+                }
+                if (!resp.ok) throw new Error(`清空失败: ${resp.status}`);
 
-        if (endPage - startPage < 4) {
-            startPage = Math.max(1, endPage - 4);
-        }
-
-        for (let i = startPage; i <= endPage; i++) {
-            const pageBtn = document.createElement('button');
-            pageBtn.className = `page-btn ${i === currentPage ? 'active' : ''}`;
-            pageBtn.textContent = i;
-            pageBtn.addEventListener('click', function() {
-                loadPlayHistory(i);
-            });
-            pagination.appendChild(pageBtn);
-        }
-
-        // 下一页按钮
-        const nextBtn = document.createElement('button');
-        nextBtn.className = 'page-btn';
-        nextBtn.textContent = '下一页';
-        nextBtn.disabled = currentPage === totalPages;
-        nextBtn.addEventListener('click', function() {
-            if (currentPage < totalPages) {
-                loadPlayHistory(currentPage + 1);
+                document.getElementById('history-list').style.display = 'none';
+                document.getElementById('history-stats').style.display = 'none';
+                document.getElementById('no-history').style.display = 'block';
+            } catch (error) {
+                console.error('清空播放历史失败:', error);
+                showToast('清空失败，请稍后重试', 'error');
             }
         });
-        pagination.appendChild(nextBtn);
+    }
+
+    // 绑定清空按钮（SPA 每次切页重新执行，clone 解绑旧监听避免重复绑定）
+    const clearBtn = document.getElementById('clear-history-btn');
+    if (clearBtn) {
+        const fresh = clearBtn.cloneNode(true);
+        clearBtn.parentNode.replaceChild(fresh, clearBtn);
+        fresh.addEventListener('click', clearAllHistory);
     }
 
     // 带歌曲信息的播放函数
@@ -388,5 +496,11 @@
         loadPlayHistory();
     };
 
+    // main.js 切到历史页时会尝试调用 window.initHistoryPage
+    window.initHistoryPage = function() {
+        loadPlayHistory();
+    };
+
     // 初始化加载时间
     window.lastLoadTime = 0;
+})();

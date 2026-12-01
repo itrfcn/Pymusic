@@ -5,7 +5,29 @@ from apps.tool.security import (hash_password, verify_password, is_login_locked,
 from functools import wraps
 from apps.music import get_songs_detail
 import re
+import time
 import datetime as _dt
+
+# 歌曲详情内存缓存：{song_id: (detail, cached_at)}
+# 播放历史页每次打开都需要歌曲名/歌手/封面，这些信息基本不变，
+# 缓存后重复切页不再实时调用网易云 API（外部接口慢时页面会一直转圈）
+_song_detail_cache = {}
+_SONG_DETAIL_CACHE_TTL = 3600  # 秒
+_SONG_DETAIL_CACHE_MAX = 5000  # 缓存条目上限，超出时清理过期/最旧条目
+
+
+def _cleanup_song_detail_cache():
+    """缓存超限时清理过期与最旧条目"""
+    now_ts = time.time()
+    if len(_song_detail_cache) <= _SONG_DETAIL_CACHE_MAX:
+        return
+    expired = [k for k, (_, t) in _song_detail_cache.items()
+               if now_ts - t >= _SONG_DETAIL_CACHE_TTL]
+    for k in expired:
+        _song_detail_cache.pop(k, None)
+    while len(_song_detail_cache) > _SONG_DETAIL_CACHE_MAX:
+        oldest = min(_song_detail_cache, key=lambda k: _song_detail_cache[k][1])
+        _song_detail_cache.pop(oldest, None)
 
 
 def _format_play_time(value):
@@ -518,6 +540,95 @@ def add_song_to_playlist(playlist_id):
         current_app.logger.error(f"添加歌曲到歌单错误: {str(e)}")
         return jsonify({'message': '系统错误，请稍后重试'}), 500
 
+# 批量添加歌曲到歌单接口（一键转存用）
+@user.route('/playlist/<int:playlist_id>/add_songs', methods=['POST'])
+@login_required
+def add_songs_to_playlist(playlist_id):
+    """
+    批量添加歌曲到歌单
+    POST参数: song_ids (歌曲ID数组)
+    单次请求完成全部添加：多值 INSERT IGNORE 借助 UNIQUE(playlist_id, song_id)
+    跳过重复歌曲，避免前端循环调用单首接口
+    """
+    try:
+        user_id = session.get('user_id')
+        data = request.json or {}
+
+        raw_ids = data.get('song_ids')
+        if not isinstance(raw_ids, list) or not raw_ids:
+            return jsonify({'message': 'song_ids不能为空'}), 400
+        if len(raw_ids) > 2000:
+            return jsonify({'message': '单次最多添加2000首歌曲'}), 400
+
+        # 清洗：转 int、去重、过滤非法值（重复只算一次，返回 total 为清洗后的数量）
+        song_ids = []
+        seen = set()
+        for sid in raw_ids:
+            try:
+                sid_int = int(sid)
+            except (ValueError, TypeError):
+                continue
+            if sid_int <= 0 or sid_int in seen:
+                continue
+            seen.add(sid_int)
+            song_ids.append(sid_int)
+
+        if not song_ids:
+            return jsonify({'message': '没有有效的歌曲ID'}), 400
+
+        with Mysql() as mysql:
+            # 歌单归属校验（与单首接口一致：管理员可操作任意歌单）
+            is_admin = session.get('is_admin', 0)
+            if is_admin:
+                playlist = mysql.sql(
+                    "SELECT id FROM playlist WHERE id = %s AND deleted=0",
+                    [playlist_id]
+                )
+            else:
+                playlist = mysql.sql(
+                    "SELECT id FROM playlist WHERE id = %s AND user_id = %s AND deleted=0",
+                    [playlist_id, user_id]
+                )
+
+            if not (isinstance(playlist, list) and playlist):
+                return jsonify({'message': '歌单不存在或无权访问'}), 404
+
+            # 多值批量插入，每条 SQL 最多 500 行，避免超大语句
+            added = 0
+            CHUNK = 500
+            for i in range(0, len(song_ids), CHUNK):
+                chunk = song_ids[i:i + CHUNK]
+                values_sql = ",".join(["(%s, %s)"] * len(chunk))
+                params = []
+                for sid in chunk:
+                    params.extend([playlist_id, sid])
+                result = mysql.sql(
+                    f"INSERT IGNORE INTO playlist_song (playlist_id, song_id) VALUES {values_sql}",
+                    params
+                )
+                affected = result[0] if isinstance(result, tuple) and result[0] is not None else 0
+                if affected > 0:
+                    added += affected
+
+            if added > 0:
+                mysql.sql(
+                    "UPDATE playlist SET update_time = CURRENT_TIMESTAMP WHERE id = %s",
+                    [playlist_id]
+                )
+
+            current_app.logger.info(
+                f"用户 {user_id} 批量添加歌曲到歌单 {playlist_id}: 新增 {added}/{len(song_ids)}"
+            )
+            return jsonify({
+                'message': '批量添加完成',
+                'added': added,
+                'total': len(song_ids)
+            }), 200
+
+    except Exception as e:
+        current_app.logger.error(f"批量添加歌曲到歌单错误: {str(e)}")
+        return jsonify({'message': '系统错误，请稍后重试'}), 500
+
 # 删除歌单中的歌曲接口
 @user.route('/playlist/<int:playlist_id>/remove_song/<int:song_id>', methods=['DELETE'])
 @login_required
@@ -786,9 +897,12 @@ def get_play_history():
         # 获取用户ID
         user_id = session.get('user_id')
         
-        # 获取分页参数
+        # 获取分页参数（page_size 上限 1000：播放历史按 (user_id, song_id) 去重存储，
+        # 单用户记录数 = 听过的不同歌曲数，前端一次性全量加载即可，无需真正分页）
         page = request.args.get('page', 1, type=int)
         page_size = request.args.get('page_size', 10, type=int)
+        page = max(1, page)
+        page_size = max(1, min(page_size, 1000))
         
         # 计算偏移量
         offset = (page - 1) * page_size
@@ -829,20 +943,32 @@ def get_play_history():
             enriched_history = []
             
             try:
-                # 使用批量获取歌曲详情的方式，减少API调用次数
-                # 每50首歌一批进行处理
+                # 使用缓存 + 批量获取：命中缓存的歌曲不再请求网易云 API，
+                # 只对未命中的 ID 发起批量请求，外部接口慢时历史页秒开
                 song_details_map = {}
-                for i in range(0, len(song_ids), 50):
-                    batch_ids = song_ids[i:i+50]
-                    
+                uncached_ids = []
+                now_ts = time.time()
+                for sid in song_ids:
+                    cached = _song_detail_cache.get(sid)
+                    if cached and now_ts - cached[1] < _SONG_DETAIL_CACHE_TTL:
+                        song_details_map[sid] = cached[0]
+                    else:
+                        uncached_ids.append(sid)
+
+                for i in range(0, len(uncached_ids), 50):
+                    batch_ids = uncached_ids[i:i+50]
+
                     # 使用批量获取函数
                     batch_result = get_songs_detail(batch_ids)
-                    
-                    # 处理批量结果
+
+                    # 处理批量结果并写入缓存
                     if batch_result and batch_result.get('code') == 200 and 'songs' in batch_result:
                         for song in batch_result['songs']:
                             if song and 'id' in song:
                                 song_details_map[song['id']] = song
+                                _song_detail_cache[song['id']] = (song, time.time())
+
+                _cleanup_song_detail_cache()
                 
                 # 构建丰富的历史记录列表
                 for record in unique_history:
@@ -857,7 +983,8 @@ def get_play_history():
                                 'name': song.get('name', '未知歌曲'),
                                 'artist': '/'.join([ar.get('name', '') for ar in song.get('ar', []) if ar.get('name')]),
                                 'cover_url': song.get('al', {}).get('picUrl', ''),
-                                'album': song.get('al', {}).get('name', '未知专辑')
+                                'album': song.get('al', {}).get('name', '未知专辑'),
+                                'duration': song.get('dt', 0)  # 毫秒
                             }
                             enriched_history.append(enriched_record)
                         else:
@@ -868,7 +995,8 @@ def get_play_history():
                                 'name': f'歌曲ID: {song_id}',
                                 'artist': '未知歌手',
                                 'cover_url': '',
-                                'album': '未知专辑'
+                                'album': '未知专辑',
+                                'duration': 0
                             })
                     except Exception as e:
                         current_app.logger.error(f"处理歌曲{song_id}详情失败: {str(e)}")
@@ -879,7 +1007,8 @@ def get_play_history():
                             'name': f'歌曲ID: {song_id}',
                             'artist': '未知歌手',
                             'cover_url': '',
-                            'album': '未知专辑'
+                            'album': '未知专辑',
+                            'duration': 0
                         })
             except Exception as e:
                 current_app.logger.error(f"批量获取歌曲详情失败: {str(e)}")
@@ -904,9 +1033,60 @@ def get_play_history():
             
             current_app.logger.info(f"用户 {user_id} 获取播放历史成功: 第{page}页，共{total_pages}页")
             return jsonify(data), 200
-            
+
     except Exception as e:
         current_app.logger.error(f"获取播放历史错误: {str(e)}")
+        return jsonify({'message': '系统错误，请稍后重试'}), 500
+
+
+# 删除单条播放历史接口
+@user.route('/history/<int:song_id>', methods=['DELETE'])
+@login_required
+def delete_history_item(song_id):
+    """
+    删除当前用户的一条播放历史
+    """
+    try:
+        user_id = session.get('user_id')
+
+        with Mysql() as mysql:
+            affected, _ = mysql.update(
+                "DELETE FROM play_history WHERE user_id = %s AND song_id = %s",
+                [user_id, song_id]
+            )
+
+        if affected > 0:
+            current_app.logger.info(f"用户 {user_id} 删除播放历史成功: 歌曲ID {song_id}")
+            return jsonify({'message': '删除成功'}), 200
+        else:
+            return jsonify({'message': '记录不存在'}), 404
+
+    except Exception as e:
+        current_app.logger.error(f"删除播放历史错误: {str(e)}")
+        return jsonify({'message': '系统错误，请稍后重试'}), 500
+
+
+# 清空播放历史接口
+@user.route('/history', methods=['DELETE'])
+@login_required
+def clear_history():
+    """
+    清空当前用户的全部播放历史
+    """
+    try:
+        user_id = session.get('user_id')
+
+        with Mysql() as mysql:
+            affected, _ = mysql.update(
+                "DELETE FROM play_history WHERE user_id = %s",
+                [user_id]
+            )
+
+        current_app.logger.info(f"用户 {user_id} 清空播放历史成功: 共 {affected} 条")
+        return jsonify({'message': '播放历史已清空', 'deleted': affected}), 200
+
+    except Exception as e:
+        current_app.logger.error(f"清空播放历史错误: {str(e)}")
         return jsonify({'message': '系统错误，请稍后重试'}), 500
 
 

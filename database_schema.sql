@@ -1,3 +1,40 @@
+-- 首页轮播图表（管理员自定义，展示在发现页顶部）
+CREATE TABLE IF NOT EXISTS home_banner (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    title       VARCHAR(100) NOT NULL,
+    description TEXT,
+    image_url   TEXT NOT NULL,
+    link_url    VARCHAR(255),
+    sort_order  INT DEFAULT 0,
+    status      TINYINT(1) DEFAULT 1,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 默认轮播图（原写死的 3 张，可在后台「系统设置 → 首页轮播图」修改）
+INSERT INTO home_banner (title, description, image_url, link_url, sort_order, status) VALUES
+('夏日音乐盛宴', '精选夏日热门单曲，陪你度过炎炎夏日', 'https://picsum.photos/id/1035/1200/400', '', 0, 1),
+('经典摇滚回顾', '那些影响一代人的摇滚传奇', 'https://picsum.photos/id/1072/1200/400', '', 10, 1),
+('治愈系民谣', '用温柔旋律抚平你的疲惫', 'https://picsum.photos/id/1082/1200/400', '', 20, 1);
+
+-- 首页推荐歌单表（管理员自定义，展示在发现页「编辑推荐」区）
+CREATE TABLE IF NOT EXISTS home_playlist (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    cover_url   TEXT,
+    description TEXT,
+    netease_id  VARCHAR(64) NOT NULL COMMENT '网易云歌单ID',
+    sort_order  INT DEFAULT 0,
+    status      TINYINT(1) DEFAULT 1,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 系统设置表（后台可配置项，覆盖环境变量默认值）
+CREATE TABLE IF NOT EXISTS system_config (
+    config_key   VARCHAR(64)  NOT NULL PRIMARY KEY,
+    config_value TEXT         NOT NULL,
+    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP NULL ON UPDATE CURRENT_TIMESTAMP
+);
+
 -- 用户表
 CREATE TABLE user (
     id              INT AUTO_INCREMENT

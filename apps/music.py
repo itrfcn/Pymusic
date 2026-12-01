@@ -342,7 +342,23 @@ def search_song():
         url = f'https://music.163.com/api/search/get?s={encoded_name}&type=1&limit=30&offset={offset}'
         response = requests.get(url, headers=WEB_HEADERS, timeout=10)
         response.raise_for_status()
-        return jsonify(response.json())
+        data = response.json()
+        # 老搜索接口的 album 不含 picUrl，批量补真实封面（失败不影响搜索结果返回）
+        songs = (data.get('result') or {}).get('songs') or []
+        if songs:
+            try:
+                ids = [s.get('id') for s in songs if s.get('id')]
+                detail = get_songs_detail(ids)
+                pic_map = {
+                    str(s.get('id')): (s.get('al') or {}).get('picUrl', '')
+                    for s in (detail.get('songs') or []) if s.get('id')
+                }
+                for s in songs:
+                    if isinstance(s.get('album'), dict) and not s['album'].get('picUrl'):
+                        s['album']['picUrl'] = pic_map.get(str(s.get('id')), '')
+            except Exception as e:
+                current_app.logger.warning(f"搜索结果封面补充失败: {e}")
+        return jsonify(data)
     except requests.RequestException as e:
         current_app.logger.error(f"搜索失败：关键词={name}，页码={page}，错误={str(e)}")
         return jsonify({"code": 500, "message": f"搜索失败：{str(e)}"}), 500
@@ -513,3 +529,137 @@ def hot_playlists():
             "code": 500,
             "message": f"服务器内部错误: {str(e)}"
         }), 500
+
+
+# 首页轮播图（管理员自定义）
+@music.route('/home_banners')
+def home_banners():
+    try:
+        from apps.tool.Mysql import Mysql
+        with Mysql() as mysql:
+            rows = mysql.sql(
+                '''SELECT id, title, description, image_url, link_url
+                   FROM home_banner WHERE status = 1
+                   ORDER BY sort_order ASC, id DESC'''
+            )
+        return jsonify({'code': 200, 'banners': rows or []})
+    except Exception as e:
+        current_app.logger.error(f"获取首页轮播图失败: {str(e)}")
+        return jsonify({'code': 500, 'message': '获取轮播图失败'}), 500
+
+
+# 首页推荐歌单（管理员自定义）
+@music.route('/home_playlists')
+def home_playlists():
+    try:
+        from apps.tool.Mysql import Mysql
+        with Mysql() as mysql:
+            rows = mysql.sql(
+                '''SELECT id, name, cover_url, description, netease_id, sort_order
+                   FROM home_playlist WHERE status = 1
+                   ORDER BY sort_order ASC, id DESC'''
+            )
+        return jsonify({'code': 200, 'playlists': rows or []})
+    except Exception as e:
+        current_app.logger.error(f"获取首页推荐歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'message': '获取推荐歌单失败'}), 500
+
+
+# ========== Meting 解析通道 ==========
+
+def _meting_base_url():
+    """读取 Meting API 地址（后台系统设置可改）"""
+    url = getattr(current_config, 'METING_API_URL', '') or \
+        current_app.config.get('METING_API_URL', '')
+    return url.strip().rstrip('/') + '/'
+
+
+def _meting_request(params, timeout=15):
+    """请求 Meting API，返回解析后的 JSON（列表接口）"""
+    url = _meting_base_url()
+    resp = requests.get(url, params=params, timeout=timeout,
+                        headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _normalize_meting_track(item, index=0):
+    """Meting 的 song/playlist 条目统一标准化（各部署返回字段略有差异）"""
+    track_id = str(item.get('id') or '')
+    if not track_id:
+        # 从 url 参数里反解 id（部分 Meting 部署不返回 id 字段）
+        m = __import__('re').search(r'[?&]id=([^&]+)', str(item.get('url', '')))
+        track_id = m.group(1) if m else str(index)
+    return {
+        'id': track_id,
+        'name': item.get('name') or item.get('title') or '未知歌曲',
+        'artist': item.get('artist') or item.get('author') or '未知歌手',
+        'album': item.get('album') or '未知专辑',
+        'pic': item.get('pic') or item.get('cover') or '',
+        'url': item.get('url') or '',
+        'lrc': item.get('lrc') or ''
+    }
+
+
+@music.route('/meting')
+def meting_parse():
+    """Meting 通道解析：?type=song|playlist&id=xxx
+    返回与解析页兼容的统一结构：{code, type, ...}
+    """
+    type_ = request.args.get('type', 'song')
+    ident = (request.args.get('id') or '').strip()
+    if not ident:
+        return jsonify({'code': 400, 'message': '缺少 id 参数'}), 400
+
+    try:
+        data = _meting_request({'server': 'netease', 'type': type_, 'id': ident})
+        if isinstance(data, dict) and data.get('error'):
+            raise ValueError(str(data['error']))
+        if not isinstance(data, list):
+            data = [data] if data else []
+
+        tracks = [_normalize_meting_track(item, i) for i, item in enumerate(data)]
+        if type_ == 'song':
+            if not tracks:
+                return jsonify({'code': 404, 'message': '未找到歌曲'}), 404
+            return jsonify({'code': 200, 'type': 'song', 'song': tracks[0]})
+        return jsonify({
+            'code': 200, 'type': 'playlist', 'tracks': tracks,
+            'playlist': {'id': ident, 'name': f'Meting 歌单 {ident}',
+                         'trackCount': len(tracks), 'coverImgUrl': tracks[0]['pic'] if tracks else '',
+                         'creator': {'nickname': 'Meting'}}
+        })
+    except Exception as e:
+        current_app.logger.error(f"Meting 解析失败 type={type_} id={ident}: {e}")
+        return jsonify({'code': 500, 'message': f'Meting 解析失败: {e}'}), 500
+
+
+@music.route('/meting/audio')
+def meting_audio():
+    """Meting 音频流代理：?id=歌曲ID&type=url|lrc|pic
+    解决浏览器直连第三方 API 的跨域问题，并跟随 302 到真实音频
+    """
+    ident = (request.args.get('id') or '').strip()
+    subtype = request.args.get('type', 'url')
+    if not ident or subtype not in ('url', 'lrc', 'pic'):
+        return 'bad request', 400
+    try:
+        target = _meting_base_url()
+        resp = requests.get(target, params={'server': 'netease', 'type': subtype, 'id': ident},
+                            stream=True, timeout=20, allow_redirects=True,
+                            headers={'User-Agent': 'Mozilla/5.0'})
+        resp.raise_for_status()
+        content_type = resp.headers.get('Content-Type', '')
+        if subtype == 'lrc':
+            return Response(resp.content, content_type='text/plain; charset=utf-8')
+        if subtype == 'pic':
+            return Response(resp.content, content_type=content_type or 'image/jpeg')
+        # 音频流：直接转发（上游 Meting 会 302 到真实音频）
+        return Response(
+            resp.iter_content(chunk_size=64 * 1024),
+            content_type=content_type or 'audio/mpeg',
+            direct_passthrough=True
+        )
+    except Exception as e:
+        current_app.logger.error(f"Meting 音频代理失败 id={ident}: {e}")
+        return 'audio proxy failed', 502

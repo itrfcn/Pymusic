@@ -38,6 +38,11 @@ class Config:
     NETEASE_MUSIC_COOKIE = os.environ.get('NETEASE_MUSIC_COOKIE', '')
     # 默认音质配置
     DEFAULT_MUSIC_QUALITY = os.environ.get('DEFAULT_MUSIC_QUALITY', 'standard')
+    # Meting API 地址（音乐解析备用通道；可指向自建 Meting 服务）
+    METING_API_URL = os.environ.get('METING_API_URL', 'https://api.qijieya.cn/meting/')
+    # 音乐解析页默认偏好：通道 self/meting，方式 link/playlist
+    DEFAULT_PARSE_CHANNEL = os.environ.get('DEFAULT_PARSE_CHANNEL', 'self')
+    DEFAULT_PARSE_METHOD = os.environ.get('DEFAULT_PARSE_METHOD', 'link')
     # 日志配置
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'INFO')
     LOG_FILE = os.environ.get('LOG_FILE', 'logs/app.log')
@@ -45,10 +50,12 @@ class Config:
     LOG_BACKUP_COUNT = int(os.environ.get('LOG_BACKUP_COUNT', 0))  # 默认保留全部备份
     
     # 防护扫描配置
-    # IP访问频率限制
+    # IP访问频率限制（分级：静态资源豁免，认证接口严格，普通动态接口放宽）
     IP_RATE_LIMIT_ENABLED = os.environ.get('IP_RATE_LIMIT_ENABLED', 'True').lower() in ('true', '1', 't')
-    IP_RATE_LIMIT = int(os.environ.get('IP_RATE_LIMIT', 100))  # 每个IP每分钟最大请求数
+    IP_RATE_LIMIT = int(os.environ.get('IP_RATE_LIMIT', 100))  # 保留：未分级场景的默认限制
     IP_RATE_LIMIT_WINDOW = int(os.environ.get('IP_RATE_LIMIT_WINDOW', 60))  # 时间窗口（秒）
+    IP_RATE_LIMIT_AUTH = int(os.environ.get('IP_RATE_LIMIT_AUTH', 20))  # 认证类接口每窗口最大请求数（防爆破）
+    IP_RATE_LIMIT_API = int(os.environ.get('IP_RATE_LIMIT_API', 300))  # 普通动态接口每窗口最大请求数
     # 恶意请求检测
     MALICIOUS_REQUEST_DETECTION = os.environ.get('MALICIOUS_REQUEST_DETECTION', 'True').lower() in ('true', '1', 't')
     # SQL注入检测正则

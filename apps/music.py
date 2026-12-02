@@ -107,6 +107,22 @@ def read_cookie() -> str:
         return ""
 
 
+def _parse_json_safe(resp, context: str) -> dict:
+    """安全解析上游接口响应。
+
+    网易云接口在被风控/限流时常返回 HTTP 200 + 空响应体或 HTML 页，
+    直接 .json() 会抛 JSONDecodeError 导致接口 500。
+    解析失败时记录响应片段（便于判断风控内容），返回统一错误结构。
+    """
+    try:
+        return resp.json()
+    except ValueError:
+        body = (resp.text or '')[:200]
+        current_app.logger.error(
+            f"{context}：上游响应不是有效JSON（疑似风控），status={resp.status_code}，body={body!r}")
+        return {"code": 502, "message": "音乐平台接口暂时不可用，请稍后重试或在系统设置中配置Cookie"}
+
+
 def request_post(url: str, params: str, cookie: Dict[str, str]) -> Dict[str, Union[str, int]]:
     headers = DEFAULT_HEADERS.copy()
     cookies = {"os": "pc", "appver": "", "osver": "", "deviceId": "pyncm!"}
@@ -222,7 +238,7 @@ def get_songs_detail(song_ids: List[Union[str, int]]) -> Dict[str, Union[str, in
         data = {'c': json.dumps(song_list)}
         response = requests.post(url, data=data, headers=WEB_HEADERS, timeout=10)
         response.raise_for_status()
-        return response.json()
+        return _parse_json_safe(response, "批量获取歌曲详情")
     except requests.RequestException as e:
         current_app.logger.error(f"批量获取歌曲详情失败，错误：{str(e)}")
         return {"code": 500, "message": f"批量获取详情失败：{str(e)}"}
@@ -239,7 +255,7 @@ def get_song_lyric(song_id: Union[str, int], cookies: Dict[str, str]) -> Dict[st
             url, data=data, cookies=cookies, headers=WEB_HEADERS, timeout=10
         )
         response.raise_for_status()
-        return response.json()
+        return _parse_json_safe(response, "获取歌词")
     except requests.RequestException as e:
         current_app.logger.error(f"获取歌词失败：{song_id}，错误：{str(e)}")
         return {"code": 500, "message": f"获取歌词失败：{str(e)}"}
@@ -342,7 +358,7 @@ def search_song():
         url = f'https://music.163.com/api/search/get?s={encoded_name}&type=1&limit=30&offset={offset}'
         response = requests.get(url, headers=WEB_HEADERS, timeout=10)
         response.raise_for_status()
-        data = response.json()
+        data = _parse_json_safe(response, "搜索音乐")
         # 老搜索接口的 album 不含 picUrl，批量补真实封面（失败不影响搜索结果返回）
         songs = (data.get('result') or {}).get('songs') or []
         if songs:
@@ -393,7 +409,7 @@ def get_playlist(sid: int):
             current_app.logger.warning("使用默认Cookie，部分功能可能受限")
         response = requests.get(url, headers=headers_with_cookie, timeout=10)
         response.raise_for_status()
-        return jsonify(response.json())
+        return jsonify(_parse_json_safe(response, "获取歌单详情"))
     except requests.RequestException as e:
         current_app.logger.error(f"获取歌单失败：ID={sid}，错误={str(e)}")
         return jsonify({
@@ -408,7 +424,7 @@ def userlist(uid: int):
         url = f'https://music.163.com/api/user/playlist/?offset=0&limit=100&uid={uid}'
         response = requests.get(url, headers=WEB_HEADERS, timeout=10)
         response.raise_for_status()
-        return jsonify(response.json())
+        return jsonify(_parse_json_safe(response, "获取用户歌单"))
     except requests.RequestException as e:
         current_app.logger.error(f"获取用户歌单失败：UID={uid}，错误={str(e)}")
         return jsonify({
@@ -517,7 +533,7 @@ def hot_playlists():
             timeout=10
         )
         resp.raise_for_status()
-        data = resp.json()
+        data = _parse_json_safe(resp, "获取热门歌单")
         playlists = data.get('result', {}).get('playlists') or data.get('playlists') or []
         return jsonify({
             "code": 200,
@@ -580,7 +596,7 @@ def _meting_request(params, timeout=15):
     resp = requests.get(url, params=params, timeout=timeout,
                         headers={'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
     resp.raise_for_status()
-    return resp.json()
+    return _parse_json_safe(resp, "Meting接口")
 
 
 def _normalize_meting_track(item, index=0):

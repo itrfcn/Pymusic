@@ -7,13 +7,13 @@
         <p>通过本平台，您可以解析网易云音乐资源，播放喜爱的歌曲，管理个人歌单，并查看热门排行榜。</p>
         <p>我们致力于为音乐爱好者提供便捷、实用的音乐工具，丰富您的音乐体验。</p>
         <p>【核心功能】</p>
-        <p>✅ 音乐解析 - 支持解析歌曲ID、歌单链接等多种形式的音乐资源</p>
-        <p>✅ 歌曲播放 - 内置播放器，支持直接播放解析后的音乐</p>
-        <p>✅ 歌单管理 - 创建、编辑和管理个人歌单</p>
-        <p>✅ 热门排行榜 - 实时获取和展示各类音乐排行榜</p>
-        <p>✅ 播放历史 - 记录您的听歌历史，方便再次收听</p>
+        <p>音乐解析 - 支持解析歌曲ID、歌单链接等多种形式的音乐资源</p>
+        <p>歌曲播放 - 内置播放器，支持直接播放解析后的音乐</p>
+        <p>歌单管理 - 创建、编辑和管理个人歌单</p>
+        <p>热门排行榜 - 实时获取和展示各类音乐排行榜</p>
+        <p>播放历史 - 记录您的听歌历史，方便再次收听</p>
         <p>【开发计划】</p>
-        <p>🎯 暂无</p>
+        <p>暂无</p>
         <p>我们正在持续优化和扩展平台功能，为您提供更稳定、更便捷的音乐工具服务！</p>
         <p>【本站源码已开源】</p>
         <p>项目地址：<a href="https://github.com/itrfcn/Pymusic" target="_blank">https://github.com/itrfcn/Pymusic</a></p>
@@ -21,9 +21,10 @@
     
     <div class="api-section">
         <h2 class="section-title">API接口说明</h2>
-        
+
+        {% if parse_channel != 'meting' %}
         <div class="api-endpoint">
-            <h3 class="endpoint-title">1. 音乐解析接口</h3>
+            <h3 class="endpoint-title">音乐解析接口</h3>
             <div class="api-url">GET /music/jx</div>
             <div class="api-params">
                 <h4 class="params-title">请求参数：</h4>
@@ -39,9 +40,15 @@
                     <tbody>
                         <tr>
                             <td>ids</td>
-                            <td>int</td>
-                            <td>是</td>
-                            <td>歌曲ID</td>
+                            <td>int / string</td>
+                            <td>与 url 二选一</td>
+                            <td>歌曲ID（纯数字）</td>
+                        </tr>
+                        <tr>
+                            <td>url</td>
+                            <td>string</td>
+                            <td>与 ids 二选一</td>
+                            <td>歌曲/分享链接，自动提取歌曲ID</td>
                         </tr>
                         <tr>
                             <td>level</td>
@@ -49,6 +56,7 @@
                             <td>是</td>
                             <td>音质等级：<br>
                                 - standard: 标准音质<br>
+                                - higher: 较高音质<br>
                                 - exhigh: 极高音质<br>
                                 - lossless: 无损音质<br>
                                 - hires: Hi-Res音质<br>
@@ -63,7 +71,7 @@
                             <td>返回值类型：<br>
                                 - json: JSON格式数据<br>
                                 - text: 文本格式数据<br>
-                                - url: 音乐资源URL<br>
+                                - down: 直接跳转到音乐资源URL</td>
                         </tr>
                     </tbody>
                 </table>
@@ -98,10 +106,19 @@
 }
                 </pre>
             </div>
+            <div class="api-response">
+                <h4 class="params-title">错误返回：</h4>
+                <pre class="response-code">
+{ "status": 400, "msg": "必须提供 ids 或 url 参数" }
+{ "status": 400, "msg": "无法解析歌曲ID" }
+{ "status": 403, "msg": "该歌曲为 VIP / 需登录版权歌曲，请配置有效的网易云 Cookie 后再试" }
+                </pre>
+            </div>
         </div>
-        
+        {% endif %}
+
         <div class="api-endpoint">
-            <h3 class="endpoint-title">2. 音乐搜索接口</h3>
+            <h3 class="endpoint-title">音乐搜索接口</h3>
             <div class="api-url">GET /music/search</div>
             <div class="api-params">
                 <h4 class="params-title">请求参数：</h4>
@@ -119,13 +136,13 @@
                             <td>name</td>
                             <td>string</td>
                             <td>是</td>
-                            <td>歌曲名称</td>
+                            <td>搜索关键词（歌名 / 歌手）</td>
                         </tr>
                         <tr>
                             <td>page</td>
                             <td>int</td>
-                            <td>是</td>
-                            <td>页码</td>
+                            <td>否</td>
+                            <td>页码，从 0 开始；不传默认 0，每页固定返回 30 条</td>
                         </tr>
                     </tbody>
                 </table>
@@ -335,6 +352,134 @@
                 </pre>
             </div>
         </div>
+
+        {% if parse_channel == 'meting' %}
+        <div class="api-endpoint">
+            <h3 class="endpoint-title">Meting 解析接口</h3>
+            <div class="api-url">GET /music/meting</div>
+            <div class="api-params">
+                <h4 class="params-title">请求参数：</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>参数名</th>
+                            <th>类型</th>
+                            <th>是否必填</th>
+                            <th>描述</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>type</td>
+                            <td>string</td>
+                            <td>否</td>
+                            <td>解析类型：<br>
+                                - song: 单曲（默认）<br>
+                                - playlist: 歌单</td>
+                        </tr>
+                        <tr>
+                            <td>id</td>
+                            <td>string</td>
+                            <td>是</td>
+                            <td>歌曲ID或歌单ID</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="api-request">
+                <h4 class="params-title">请求示例：</h4>
+                <div class="request-tab">
+                    <div class="tab-label">cURL</div>
+                    <pre class="request-code">curl -X GET "https://music.686909.xyz/music/meting?type=song&id=2663425278"</pre>
+                </div>
+                <div class="request-tab">
+                    <div class="tab-label">JavaScript</div>
+                    <pre class="request-code">fetch('https://music.686909.xyz/music/meting?type=song&id=2663425278')
+  .then(response => response.json())
+  .then(data => console.log(data));</pre>
+                </div>
+            </div>
+            <div class="api-response">
+                <h4 class="params-title">返回示例：</h4>
+                <pre class="response-code">
+{
+  "code": 200,
+  "type": "song",
+  "song": {
+    "id": "2663425278",
+    "name": "座位",
+    "artist": "承桓",
+    "album": "座位",
+    "pic": "https://...",
+    "url": "https://api.qijieya.cn/meting/?server=netease&type=url&id=2663425278",
+    "lrc": "https://..."
+  }
+}
+                </pre>
+            </div>
+            <div class="api-response">
+                <h4 class="params-title">说明：</h4>
+                <pre class="response-code">
+type=playlist 时返回 { "code": 200, "type": "playlist", "tracks": [ ... ], "playlist": { ... } }
+该接口走 Meting 通道，返回结构与 /music/jx 不同；VIP歌曲是否可解析取决于 Meting 服务配置。
+                </pre>
+            </div>
+        </div>
+
+        <div class="api-endpoint">
+            <h3 class="endpoint-title">Meting 音频/歌词/封面代理</h3>
+            <div class="api-url">GET /music/meting/audio</div>
+            <div class="api-params">
+                <h4 class="params-title">请求参数：</h4>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>参数名</th>
+                            <th>类型</th>
+                            <th>是否必填</th>
+                            <th>描述</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>id</td>
+                            <td>string</td>
+                            <td>是</td>
+                            <td>歌曲ID（type=pic 时为图片ID）</td>
+                        </tr>
+                        <tr>
+                            <td>type</td>
+                            <td>string</td>
+                            <td>否</td>
+                            <td>代理类型：<br>
+                                - url: 播放地址，302 跳转到网易云 CDN（默认）<br>
+                                - lrc: 歌词，返回纯文本<br>
+                                - pic: 封面图，返回图片</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="api-request">
+                <h4 class="params-title">请求示例：</h4>
+                <div class="request-tab">
+                    <div class="tab-label">cURL</div>
+                    <pre class="request-code">curl -L -X GET "https://music.686909.xyz/music/meting/audio?type=url&id=2663425278" -o song.mp3</pre>
+                </div>
+                <div class="request-tab">
+                    <div class="tab-label">JavaScript</div>
+                    <pre class="request-code">const audio = new Audio('/music/meting/audio?type=url&id=2663425278');
+audio.play();</pre>
+                </div>
+            </div>
+            <div class="api-response">
+                <h4 class="params-title">说明：</h4>
+                <pre class="response-code">
+type=url 返回 302，浏览器会自动跟随并直连网易云 CDN，支持 Range 请求（进度条可拖动）。
+type=lrc 返回 text/plain 歌词文本；type=pic 返回 image/* 封面图。
+                </pre>
+            </div>
+        </div>
+        {% endif %}
     </div>
     
     <div class="contact-section">

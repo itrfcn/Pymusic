@@ -1,469 +1,223 @@
-/* 样式来源：templates/user/login.html */
-/* --- CSS 变量定义 --- */
+/* 登录 / 注册：与主站同令牌的克制样式 */
+
 :root {
     color-scheme: dark;
 
-    /* 与主站一致的设计令牌（登录/注册页不加载 main.css，故此处重复定义） */
-    --primary-color: #5eb3f0;
-    --secondary-color: #8ccdf8;
-    --primary-dark: #3f97dc;
-    --on-primary: #07161f;
-    --surface: #161b22;
-    --surface-light: #1c232c;
-
-    --bg-gradient: radial-gradient(circle at 50% 0%, rgba(94, 179, 240, 0.10) 0%, transparent 55%),
-        linear-gradient(180deg, #0e1217 0%, #0a0d12 100%);
-    --card-bg: rgba(23, 26, 31, 0.82);
-    --text-color: #e8eaee;
-    --text-muted: #a2a9b4;
-    --border-color: rgba(255, 255, 255, 0.08);
-    --input-focus-shadow: 0 0 0 3px rgba(94, 179, 240, 0.24);
+    --color-bg-deep: #0a0d12;
+    --color-bg: #0e1217;
+    --color-surface: #161b22;
+    --color-surface-light: #1c232c;
+    --color-border: #2a323d;
+    --color-text: #e8eaee;
+    --color-text-secondary: #a2a9b4;
+    --color-text-muted: #737a86;
+    --color-primary: #5eb3f0;
+    --color-primary-light: #8ccdf8;
+    --color-on-primary: #07161f;
+    --color-error: #e5645c;
+    --color-success: #4fb286;
+    --font-family-primary: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-/* --- 基础与重置 --- */
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-}
+* { margin: 0; padding: 0; box-sizing: border-box; }
 
 html, body {
     width: 100%;
     min-height: 100vh;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: var(--bg-gradient);
+    font-family: var(--font-family-primary);
+    background: var(--color-bg);
+    color: var(--color-text);
     display: flex;
     justify-content: center;
     align-items: center;
-    padding: 20px 0;
-    overflow: hidden;
+    padding: 24px 16px;
 }
 
-/* --- 音乐背景特效 --- */
-.music-bg {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: radial-gradient(circle at center, rgba(94, 179, 240, 0.2) 0%, transparent 70%);
-    z-index: -1;
-}
-
-/* --- 黑胶唱片动画 --- */
-.vinyl-container {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 380px;
-    height: 380px;
-    z-index: -1;
-    opacity: 0.25;
-}
-
-.vinyl {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: #0a0d12;
-    border: 18px solid #2a323d;
-    position: relative;
-    animation: spin 8s linear infinite;
-}
-
-.vinyl::before {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 45px;
-    height: 45px;
-    border-radius: 50%;
-    background: var(--text-muted);
-    border: 12px solid #2a323d;
-}
-
-.vinyl::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #1c232c;
-}
-
-.vinyl-texture {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    background: repeating-radial-gradient(circle at center, transparent 0, transparent 2px, rgba(255, 255, 255, 0.03) 2px, rgba(255, 255, 255, 0.03) 3px);
-}
-
-@keyframes spin {
-    0% {
-        transform: rotate(0deg);
-    }
-    100% {
-        transform: rotate(360deg);
-    }
-}
-
-/* --- 登录卡片 --- */
+/* 登录卡片 */
 .login-card {
-    width: 90%;
-    max-width: 480px;
-    padding: 3.5rem 2.5rem;
-    background: var(--card-bg);
-    backdrop-filter: blur(16px);
-    border-radius: 18px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-    border: 1px solid var(--border-color);
-    text-align: center;
+    width: 92%;
+    max-width: 420px;
+    padding: 34px 32px 30px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
     position: relative;
     z-index: 1;
-    transition: box-shadow 0.3s ease, border-color 0.3s ease;
 }
 
-.login-card:hover {
-    border-color: rgba(255, 255, 255, 0.14);
-    box-shadow: 0 28px 72px rgba(0, 0, 0, 0.55);
-}
-
-.login-card .title {
-    margin-bottom: 2.5rem;
-    position: relative;
-}
-
+.login-card .title { margin-bottom: 26px; }
 .login-card .title h2 {
-    font-size: 2.4rem;
-    font-weight: 600;
-    letter-spacing: 1px;
-    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    font-size: 20px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    color: var(--color-text);
     white-space: nowrap;
 }
-
 .login-card .title::after {
     content: '';
-    position: absolute;
-    bottom: -15px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 60px;
-    height: 3px;
-    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-    border-radius: 3px;
-    opacity: 0.9;
+    display: block;
+    width: 28px;
+    height: 2px;
+    margin-top: 12px;
+    background: var(--color-primary);
 }
 
-/* --- 表单样式 --- */
-.form-group {
-    position: relative;
-    margin-bottom: 2rem;
-}
-
+/* 表单 */
+.form-group { position: relative; margin-bottom: 16px; }
 .form-group i {
     position: absolute;
-    left: 20px;
+    left: 14px;
     top: 50%;
     transform: translateY(-50%);
-    color: var(--secondary-color);
-    font-size: 1.3rem;
-    transition: all 0.3s ease;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    pointer-events: none;
 }
-
 .form-control {
     width: 100%;
-    height: 60px;
-    padding: 0 25px 0 55px;
-    background: var(--surface-light);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    font-size: 1.1rem;
-    color: var(--text-color);
-    transition: all 0.3s ease;
+    height: 46px;
+    padding: 0 14px 0 40px;
+    background: var(--color-surface-light);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--color-text);
     outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
-
 .form-control:focus {
-    border-color: var(--primary-color);
-    box-shadow: var(--input-focus-shadow);
-    background: var(--surface-light);
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px rgba(94, 179, 240, 0.16);
+}
+.form-control:focus + i { color: var(--color-primary); }
+.form-control::placeholder { color: var(--color-text-muted); }
+
+/* 验证码 */
+.captcha-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.captcha-row .form-control { flex: 1; }
+.captcha-img {
+    width: 110px;
+    height: 46px;
+    flex-shrink: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    cursor: pointer;
+    background: var(--color-surface-light);
 }
 
-.form-control:focus + i {
-    color: var(--primary-color);
-    transform: translateY(-50%) scale(1.3);
-}
-
-.form-control::placeholder {
-    color: var(--text-muted);
-    letter-spacing: 0.5px;
-}
-
-/* --- 按钮 --- */
+/* 按钮 */
 .btn {
     width: 100%;
-    height: 60px;
-    border: none;
-    border-radius: 12px;
-    font-size: 1.15rem;
-    font-weight: 600;
+    height: 44px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    font: inherit;
+    font-size: 14px;
     cursor: pointer;
-    transition: all 0.3s ease;
-    margin-top: 1.5rem;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    padding: 0 20px;
+    gap: 8px;
+    padding: 0 16px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-
 .btn-login {
-    background: linear-gradient(90deg, var(--primary-color), var(--secondary-color));
-    color: var(--on-primary);
-    position: relative;
-    overflow: hidden;
-    letter-spacing: 0.5px;
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
+    margin-top: 22px;
 }
-
-.btn-login:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 12px 26px rgba(94, 179, 240, 0.28);
-}
-
-.btn-login:active {
-    transform: translateY(0);
-    filter: brightness(0.96);
-}
-
+.btn-login:hover { background: var(--color-primary-light); border-color: var(--color-primary-light); }
 .btn-register {
-    background-color: transparent;
-    color: var(--text-color);
-    border: 1px solid var(--border-color);
-    margin-top: 1rem;
+    background: transparent;
+    color: var(--color-text-secondary);
+    margin-top: 10px;
 }
+.btn-register:hover { border-color: var(--color-primary); color: var(--color-text); }
 
-.btn-register:hover {
-    background-color: rgba(94, 179, 240, 0.08);
-    border-color: var(--primary-color);
-    color: var(--secondary-color);
-}
+.music-icon { display: none; }
 
-/* --- 音乐图标装饰 --- */
-.music-icon {
-    position: absolute;
-    top: 25px;
-    right: 25px;
-    font-size: 2.5rem;
-    color: rgba(94, 179, 240, 0.22);
-}
-
-/* --- 响应式调整 --- */
-@media (max-width: 768px) {
-    .vinyl-container {
-        width: 300px;
-        height: 300px;
-    }
-
-    .login-card {
-        padding: 3rem 2rem;
-    }
-
-    .login-card .title h2 {
-        font-size: 2.1rem;
-    }
-}
-
-@media (max-width: 480px) {
-    html, body {
-        padding: 10px 0;
-    }
-
-    .login-card {
-        padding: 2.5rem 1.8rem;
-        max-width: 95%;
-    }
-
-    .login-card .title h2 {
-        font-size: 1.8rem;
-    }
-
-    .form-control, .btn {
-        height: 55px;
-        font-size: 1rem;
-    }
-
-    .vinyl-container {
-        width: 220px;
-        height: 220px;
-        opacity: 0.2;
-    }
-
-    .music-icon {
-        font-size: 2rem;
-        top: 20px;
-        right: 20px;
-    }
-}
-
-/* --- Toast 通知组件样式 --- */
-.toast-container {
-    position: fixed;
-    top: 30px;
-    left: 50%;
-    z-index: 9999;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.toast {
-    background-color: rgba(0, 0, 0, 0.9);
-    color: #e8eaee;
-    padding: 15px 25px;
-    border-radius: 10px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 300px;
-    max-width: 90%;
-    animation: toastSlideIn 0.3s cubic-bezier(0.25, 0.8, 0.25, 1) forwards,
-    toastFadeOut 0.5s ease-in-out forwards 2.5s;
-}
-
-.toast-error {
-    border-left: 4px solid #e5645c;
-}
-
-.toast .icon {
-    color: #e5645c;
-    font-size: 1.4rem;
-}
-
-.toast .message {
-    flex: 1;
-    text-align: left;
-    font-size: 1.05rem;
-}
-
-@keyframes toastSlideIn {
-    from {
-        transform: translateX(-50%) translateY(-100%);
-        opacity: 0;
-    }
-    to {
-        transform: translateX(-50%) translateY(0);
-        opacity: 1;
-    }
-}
-
-@keyframes toastFadeOut {
-    from {
-        opacity: 1;
-    }
-    to {
-        opacity: 0;
-    }
-}
-
-/* --- 优化：音频可视化波形 --- */
+/* 底部装饰：低幅度呼吸动画，避免视觉抢戏 */
 .wave-container {
     position: fixed;
     bottom: 0;
     left: 0;
     width: 100%;
+    height: 36px;
     display: flex;
     align-items: flex-end;
     justify-content: center;
-    padding: 0;
+    gap: 2px;
+    padding: 0 16px;
     z-index: 0;
     pointer-events: none;
-    height: 180px;
+    opacity: 0.14;
 }
-
 .wave-bar {
     flex: 1;
-    margin: 0 1px;
-    background: linear-gradient(to top,
-    rgba(94, 179, 240, 0.45),
-    rgba(94, 179, 240, 0.24) 70%,
-    rgba(94, 179, 240, 0.04));
-    border-radius: 4px 4px 0 0;
-    animation: waveAnim 2s ease-in-out infinite alternate;
+    max-width: 5px;
+    min-height: 2px;
+    background: var(--color-primary);
+    border-radius: 1px;
     transform-origin: bottom;
+    animation: wavePulse 2.6s ease-in-out infinite alternate;
+}
+.wave-bar:nth-child(3n) { animation-duration: 2.2s; }
+.wave-bar:nth-child(3n + 1) { animation-duration: 3s; animation-delay: -0.6s; }
+.wave-bar:nth-child(3n + 2) { animation-duration: 2.8s; animation-delay: -1.2s; }
+
+@keyframes wavePulse {
+    from { transform: scaleY(0.55); }
+    to { transform: scaleY(1); }
 }
 
-.wave-bar:nth-child(4n) {
-    animation-delay: -0.4s;
-    animation-duration: 1.8s;
+/* Toast：与主站同一套中性底色 + 状态左边线 */
+.toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
-
-.wave-bar:nth-child(4n+1) {
-    animation-delay: -0.8s;
-    animation-duration: 2.2s;
+.toast {
+    min-width: 260px;
+    max-width: 90vw;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 3px solid var(--color-text-muted);
+    border-radius: 4px;
+    color: var(--color-text);
+    font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+    animation: toastIn 0.2s ease-out;
 }
-
-.wave-bar:nth-child(4n+2) {
-    animation-delay: -1.2s;
-    animation-duration: 2.0s;
-}
-
-.wave-bar:nth-child(4n+3) {
-    animation-delay: -1.6s;
-    animation-duration: 1.6s;
-}
-
-@keyframes waveAnim {
-    0% {
-        height: 5px;
-        opacity: 0.3;
-    }
-    100% {
-        height: 150px;
-        opacity: 1;
-    }
-}
-
-/* 移动端性能优化 */
-@media (max-width: 768px) {
-    .wave-bar {
-        animation-duration: 2.5s;
-    }
-
-    .wave-bar:nth-child(even) {
-        animation-duration: 2.8s;
-    }
+.toast-error { border-left-color: var(--color-error); }
+.toast-success { border-left-color: var(--color-success); }
+.toast .icon { color: var(--color-error); font-size: 15px; flex-shrink: 0; }
+.toast .message { flex: 1; text-align: left; }
+@keyframes toastIn {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 @media (max-width: 480px) {
-    .wave-container {
-        height: 120px;
-    }
+    .login-card { padding: 26px 20px 24px; }
+    .login-card .title h2 { font-size: 18px; }
+}
 
-    .wave-bar {
-        margin: 0 0.5px;
-    }
-
-    @keyframes waveAnim {
-        0% {
-            height: 3px;
-            opacity: 0.2;
-        }
-        100% {
-            height: 100px;
-            opacity: 0.8;
-        }
-    }
+/* 尊重系统的“减少动态效果”设置 */
+@media (prefers-reduced-motion: reduce) {
+    .wave-bar { animation: none; }
 }

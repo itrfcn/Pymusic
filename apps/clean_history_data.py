@@ -1,6 +1,7 @@
 from apps.tool.Mysql import Mysql
 import datetime
 import logging
+import os
 from flask import Flask, g
 
 # 配置日志（兼容 Flask 全局日志）
@@ -31,21 +32,16 @@ def clean_play_history_data(days_to_keep=90, max_records_per_user=1000):
         with Mysql() as db:
             deleted_count = 0
             
-            # 1. 删除超过指定天数的记录（参数化查询 + 批量删除）
+            # 1. 删除超过指定天数的记录（时间统一用数据库时钟，避免应用/DB 时区不一致）
             logger.info(f"开始清理{days_to_keep}天前的播放历史记录...")
-            cutoff_date = datetime.datetime.now() - datetime.timedelta(days=days_to_keep)
-            cutoff_date_str = cutoff_date.strftime('%Y-%m-%d %H:%M:%S')
-            
-            # 修复：参数化查询（%s 占位符，避免注入）
             old_records_sql = """
-            DELETE FROM play_history 
-            WHERE play_time < %s
-            LIMIT %s  # 批量删除，避免锁表
+            DELETE FROM play_history
+            WHERE play_time < DATE_SUB(NOW(), INTERVAL %s DAY)
+            LIMIT %s
             """
             # 循环分批删除
             while True:
-                # 修复：传递参数元组，而非字符串拼接
-                old_records_result = db.sql(old_records_sql, (cutoff_date_str, SCHEDULER_CONFIG["BATCH_SIZE"]))
+                old_records_result = db.sql(old_records_sql, (days_to_keep, SCHEDULER_CONFIG["BATCH_SIZE"]))
                 old_deleted = old_records_result[0] if isinstance(old_records_result, tuple) else 0
                 if old_deleted <= 0:
                     break
@@ -129,7 +125,8 @@ def clean_play_history_data(days_to_keep=90, max_records_per_user=1000):
             
     except Exception as e:
         logger.error(f"清理过程中出错: {str(e)}", exc_info=True)
-        return {'error': str(e)}
+        # 向上抛出，让 APScheduler 记录任务失败，避免静默吞掉异常
+        raise
 
 # -------------------------- Flask 定时任务核心 --------------------------
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -172,23 +169,75 @@ def stop_scheduler():
         scheduler.shutdown()
         logger.info("定时调度器已停止")
 
+# 跨进程锁：避免 gunicorn/多 worker 或 debug 热重载重复启动清理任务
+_process_lock = None
+
+
+def _acquire_process_lock() -> bool:
+    global _process_lock
+    import os
+    import tempfile
+    lock_path = os.path.join(tempfile.gettempdir(), 'pymusic_history_cleanup.lock')
+    try:
+        handle = open(lock_path, 'a+')
+        handle.seek(0)
+        if not handle.read(1):
+            handle.write(' ')
+            handle.flush()
+        handle.seek(0)
+        if os.name == 'nt':
+            import msvcrt
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _process_lock = handle
+        logger.info("已获取历史清理任务的进程锁")
+        return True
+    except Exception as exc:
+        logger.info(f"本进程不持有清理任务锁，跳过启动: {exc}")
+        try:
+            handle.close()
+        except Exception:
+            pass
+        return False
+
+
+def _release_process_lock():
+    global _process_lock
+    if _process_lock is None:
+        return
+    try:
+        if os.name == 'nt':
+            import msvcrt
+            _process_lock.seek(0)
+            msvcrt.locking(_process_lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(_process_lock.fileno(), fcntl.LOCK_UN)
+        _process_lock.close()
+    except Exception:
+        pass
+    finally:
+        _process_lock = None
+
+
 def register_cleanup_hook(app: Flask):
-    """
-    注册 Flask 定时任务（适配 Flask 生命周期）
-    - 首个请求到达时启动一次调度器（兼容 Flask 2.0+，before_first_request 已移除）
-    - 进程退出时（含 debug 模式热重载）停止调度器
-    """
-    scheduler_started = False
-
-    @app.before_request
-    def init_scheduler():
-        nonlocal scheduler_started
-        if not scheduler_started:
-            scheduler_started = True
-            start_scheduler()
-
+    """应用启动时注册一次定时任务，多进程由文件锁保证只有一个 worker 执行。"""
+    import os
     import atexit
-    atexit.register(stop_scheduler)
+    # debug 热重载父进程不启动子线程，避免重复执行
+    if app.debug and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
+        atexit.register(stop_scheduler)
+        return
+    if _acquire_process_lock():
+        start_scheduler()
+
+    def shutdown():
+        stop_scheduler()
+        _release_process_lock()
+
+    atexit.register(shutdown)
 
 if __name__ == "__main__":
     # 直接运行时执行一次清理（测试用）

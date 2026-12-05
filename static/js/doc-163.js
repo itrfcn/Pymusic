@@ -1,49 +1,43 @@
 /* 脚本来源：templates/partials/doc-163.html */
-// 全局下载工具函数（强制FLAC格式，不跳转，无任何状态提示）
+// 全局下载工具函数：不伪造 Content-Type（会触发 CORS 预检），按真实类型命名
 function downloadMusicFile(url, songName) {
-    if (!url) return; // 无链接直接返回，不提示
+    if (!url) return;
 
-    // 确保URL使用HTTPS协议，解决混合内容问题
     if (url.startsWith('http:') && window.location.protocol === 'https:') {
         url = url.replace('http:', 'https:');
     }
 
-    fetch(url, {
-        method: 'GET',
-        mode: 'cors',
-        credentials: 'omit',
-        headers: {
-            'Content-Type': 'audio/flac',
-            'Accept': 'audio/*'
-        }
-    }).then(response => {
-        if (!response.ok) throw new Error('下载失败');
-        // 强制FLAC后缀，清洗文件名
-        const safeName = (songName || '未知歌曲').replace(/[\\/:*?"<>|]/g, '_');
-        const fileName = `${safeName}.flac`;
+    fetch(url, { method: 'GET', mode: 'cors', credentials: 'omit' })
+        .then(response => {
+            if (!response.ok) throw new Error('下载失败');
 
-        // 转换为FLAC格式Blob并触发下载
-        return response.blob().then(originalBlob => {
-            const flacBlob = new Blob([originalBlob], { type: 'audio/flac' });
-            const blobUrl = URL.createObjectURL(flacBlob);
+            const contentType = (response.headers.get('Content-Type') || '').toLowerCase();
+            const ext = contentType.includes('flac') ? 'flac'
+                : contentType.includes('mpeg') || contentType.includes('mp3') ? 'mp3'
+                : contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a'
+                : contentType.includes('ogg') ? 'ogg' : 'audio';
+            const mime = contentType.split(';')[0] || 'application/octet-stream';
+            const safeName = (songName || '未知歌曲').replace(/[\\/:*?"<>|]/g, '_');
+            const fileName = `${safeName}.${ext}`;
 
-            const link = document.createElement('a');
-            link.href = blobUrl;
-            link.download = fileName;
-            link.target = '_self';
-            link.style.display = 'none';
-            document.body.appendChild(link);
-
-            link.click();
-            // 清理临时资源（无完成提示）
-            setTimeout(() => {
-                document.body.removeChild(link);
-                URL.revokeObjectURL(blobUrl);
-            }, 200);
+            return response.blob().then(blob => {
+                const blobUrl = URL.createObjectURL(new Blob([blob], { type: mime }));
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.download = fileName;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                setTimeout(() => {
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(blobUrl);
+                }, 200);
+            });
+        })
+        .catch(error => {
+            console.error('下载错误：', error);
+            if (typeof showToast === 'function') showToast('下载失败，请稍后重试', 'error');
         });
-    }).catch(error => {
-        console.error('下载错误：', error); // 仅控制台打印错误，不显示给用户
-    });
 }
 // 全局页面对象：存储所有状态和功能
 window.myMusicPage = {
@@ -289,32 +283,32 @@ window.myMusicPage = {
 
             if (type === 'song') {
                 const s = data.song;
-                // Meting 音频走本地代理（避免跨域），封面也走代理
+                // Meting 返回的 url 指向 type=url 接口，会 302 到网易云 CDN；播放器直连即可拖动进度
                 const songInfo = {
                     id: s.id,
                     name: s.name,
                     ar_name: s.artist,
                     al_name: s.album,
-                    pic: s.pic ? `/music/meting/audio?type=pic&id=${encodeURIComponent(s.id)}` : '',
+                    pic: s.pic || `/music/meting/audio?type=pic&id=${encodeURIComponent(s.id)}`,
                     level: 'Meting',
                     size: '在线音频',
-                    url: s.url ? `/music/meting/audio?type=url&id=${encodeURIComponent(s.id)}` : ''
+                    url: s.url || `/music/meting/audio?type=url&id=${encodeURIComponent(s.id)}`
                 };
                 window.myMusicPage.currentTracks = [{
                     id: s.id, name: s.name,
                     ar: [{ name: s.artist }],
                     al: { name: s.album, picUrl: songInfo.pic },
-                    streamUrl: songInfo.url  // 让底部播放器直接走 Meting 本地代理
+                    streamUrl: songInfo.url
                 }];
                 window.myMusicPage.renderSongResult(songInfo);
             } else {
-                // 歌单：把 Meting 返回的 url 改成本地代理，保证能播放
+                // 歌单：优先使用 Meting 返回的直链，缺失时回退到会 302 的本地入口
                 const tracks = (data.tracks || []).map(t => ({
                     id: t.id,
                     name: t.name,
                     artists: [{ name: t.artist }],
-                    album: { name: t.album, picUrl: t.pic ? `/music/meting/audio?type=pic&id=${encodeURIComponent(t.id)}` : '' },
-                    streamUrl: `/music/meting/audio?type=url&id=${encodeURIComponent(t.id)}`
+                    album: { name: t.album, picUrl: t.pic || `/music/meting/audio?type=pic&id=${encodeURIComponent(t.id)}` },
+                    streamUrl: t.url || `/music/meting/audio?type=url&id=${encodeURIComponent(t.id)}`
                 }));
                 window.myMusicPage.currentTracks = tracks;
                 window.myMusicPage.renderPlaylistResult({
@@ -445,9 +439,8 @@ window.myMusicPage = {
      * @returns {string} - 转义后的文本
      */
     escapeHtml: function(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        // 复用全局实现：必须同时转义引号，否则拼接 onclick/data-* 属性仍可注入
+        return window.escapeHtml(text);
     },
     /**
      * 渲染歌曲结果：将歌曲信息显示到页面
@@ -455,57 +448,63 @@ window.myMusicPage = {
      */
     renderSongResult: function(data) {
         const container = document.getElementById('resultContainer');
+        const esc = window.escapeHtml;
+        // 仅允许 http/https/协议相对 URL 进入可点击属性
+        const safeUrl = function (value) {
+            const text = value == null ? '' : String(value);
+            return /^(https?:)?\/\//i.test(text) ? esc(text) : '';
+        };
+        const name = esc(data.name);
+        const artist = esc(data.ar_name);
+        const pic = safeUrl(data.pic);
+        const url = safeUrl(data.url);
 
-        // 播放按钮点击事件：调用播放函数
-        const playBtnClick = `parseAndPlaySong('${data.id}', '${window.myMusicPage.escapeHtml(data.name)}', '${window.myMusicPage.escapeHtml(data.ar_name)}', '${window.myMusicPage.escapeHtml(data.pic || '')}')`;
-        // 调用全局下载函数（避免动态拼接JS的转义问题）
-        const downloadBtnClick = `downloadMusicFile('${data.url}', '${window.myMusicPage.escapeHtml(data.name)}-${window.myMusicPage.escapeHtml(data.ar_name)}')`;
-
-        // 封面HTML（有图片显示图片，无图片显示占位符；♪ 为文本符号，可被 CSS 染色）
-        const coverHtml = data.pic
-            ? `<img src="${data.pic}" alt="${window.myMusicPage.escapeHtml(data.name)} 封面" onerror="this.onerror=null; const div=document.createElement('div'); div.className='cover-placeholder'; div.textContent='♪'; this.closest('.cover-img').appendChild(div); this.remove();">`
+        const coverHtml = pic
+            ? `<img src="${pic}" alt="${name} 封面" onerror="this.onerror=null; const div=document.createElement('div'); div.className='cover-placeholder'; div.textContent='♪'; this.closest('.cover-img').appendChild(div); this.remove();">`
             : '<div class="cover-placeholder">♪</div>';
 
-        // 拼接HTML结构，渲染到页面
         container.innerHTML = `
             <div class="song-result">
                 <div class="song-content">
-                    <!-- 歌曲封面 -->
                     <div class="song-cover">
-                        <div class="cover-img">
-                            ${coverHtml}
-                        </div>
+                        <div class="cover-img">${coverHtml}</div>
                     </div>
-                    <!-- 歌曲信息 -->
                     <div class="song-info">
-                        <h2 class="song-title">${window.myMusicPage.escapeHtml(data.name)}</h2>
-                        <p class="song-artist">${window.myMusicPage.escapeHtml(data.ar_name)}</p>
-                        <p class="song-album">${window.myMusicPage.escapeHtml(data.al_name)}</p>
-                        <!-- 歌曲元信息（音质、大小） -->
+                        <h2 class="song-title">${name}</h2>
+                        <p class="song-artist">${artist}</p>
+                        <p class="song-album">${esc(data.al_name)}</p>
                         <div class="song-meta">
-                            <span class="meta-item">
-                                <span>${data.level}</span>
-                            </span>
-                            <span class="meta-item">
-                                <span>${data.size}</span>
-                            </span>
+                            <span class="meta-item"><span>${esc(data.level)}</span></span>
+                            <span class="meta-item"><span>${esc(data.size)}</span></span>
                         </div>
                     </div>
-                    <!-- 操作按钮（播放、下载） -->
                     <div class="song-actions">
-                        <button class="play-button" onclick="event.preventDefault(); ${playBtnClick}; return false;">
-                            <span class="btn-glyph">►</span>
-                            <span>播放</span>
+                        <button class="play-button" data-action="play" data-id="${esc(data.id)}" data-name="${name}" data-artist="${artist}" data-pic="${pic}">
+                            <span class="btn-glyph">►</span><span>播放</span>
                         </button>
-                        <button class="download-button" onclick="event.preventDefault(); ${downloadBtnClick}; return false;">
-                            <span class="btn-glyph">↓</span>
-                            <span>下载</span>
+                        <button class="download-button" data-action="download" data-url="${url}" data-filename="${name}-${artist}">
+                            <span class="btn-glyph">↓</span><span>下载</span>
                         </button>
                     </div>
                 </div>
             </div>
         `;
-        // 显示结果容器，隐藏状态容器
+
+        // 事件委托：showResult 会重写 innerHTML，直接绑定在按钮上的监听会丢失
+        if (!container.__songActionsBound) {
+            container.__songActionsBound = true;
+            container.addEventListener('click', function (event) {
+                const btn = event.target.closest('button[data-action]');
+                if (!btn) return;
+                event.preventDefault();
+                if (btn.dataset.action === 'play') {
+                    parseAndPlaySong(btn.dataset.id, btn.dataset.name, btn.dataset.artist, btn.dataset.pic);
+                } else if (btn.dataset.action === 'download') {
+                    downloadMusicFile(btn.dataset.url, btn.dataset.filename);
+                }
+            });
+        }
+
         window.myMusicPage.showResult(container.innerHTML);
     },
 
@@ -536,6 +535,8 @@ window.myMusicPage = {
             const img = document.createElement('img');
             img.src = playlist.coverImgUrl;
             img.alt = playlist.name + '封面';
+            img.loading = 'lazy';
+            img.decoding = 'async';
 
             // 添加错误处理
             img.onerror = function() {
@@ -811,7 +812,7 @@ window.myMusicPage = {
                     name: '未知专辑'
                 },
                 dt: 0, // 时长（默认0）
-                // Meting 通道：底部播放器直接用本地音频代理，不再请求自建接口
+                // Meting 通道：直连地址由后端 302 到 CDN，支持进度拖动
                 streamUrl: window.myMusicPage.currentChannel === 'meting'
                     ? `/music/meting/audio?type=url&id=${encodeURIComponent(id)}`
                     : null

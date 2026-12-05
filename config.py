@@ -8,8 +8,10 @@ load_dotenv()
 class Config:
     """应用配置类"""
     # Flask配置
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-key-for-development')
-    DEBUG = os.environ.get('FLASK_DEBUG', 'True').lower() in ('true', '1', 't')
+    # 生产环境必须通过 .env 显式配置强随机密钥；开发环境未配置时由应用临时生成
+    SECRET_KEY = os.environ.get('SECRET_KEY', '')
+    # 调试器默认关闭，避免服务对外暴露时启用 Werkzeug 控制台
+    DEBUG = os.environ.get('FLASK_DEBUG', 'False').lower() in ('true', '1', 't')
     TESTING = False
     TEMPLATES_AUTO_RELOAD = True
     
@@ -20,6 +22,11 @@ class Config:
     # 服务器配置
     HOST = os.environ.get('HOST', '0.0.0.0')
     PORT = int(os.environ.get('PORT', 5000))
+    # 管理后台入口路径。改为不易猜测的值可避免被目录扫描发现；
+    # 所有管理接口也挂载在此前缀下，旧 /admin/* 路径将直接 404。
+    ADMIN_PATH = os.environ.get('ADMIN_PATH', '/_mgr_5d8a2f')
+    # 热门歌单数据来源：upstream=实时请求网易云接口；manual=使用后台维护的本地配置
+    HOT_PLAYLIST_SOURCE = os.environ.get('HOT_PLAYLIST_SOURCE', 'upstream')
     # 是否信任反向代理头（X-Real-IP / X-Forwarded-For）。
     # 仅当应用部署在可信代理（Nginx/宝塔等）之后时设为 True；
     # 直接对外暴露时必须为 False，否则 IP 防护可被伪造头绕过。
@@ -94,7 +101,7 @@ class Config:
 
 class DevelopmentConfig(Config):
     """开发环境配置"""
-    DEBUG = True
+    DEBUG = os.environ.get('FLASK_DEBUG', 'False').lower() in ('true', '1', 't')
     LOG_LEVEL = os.environ.get('LOG_LEVEL', 'DEBUG')
     
 class ProductionConfig(Config):
@@ -116,5 +123,8 @@ config_by_name = {
     'testing': TestingConfig
 }
 
-# 获取当前配置
-current_config = config_by_name.get(os.environ.get('FLASK_ENV', 'development'))
+# 获取当前配置：非法 FLASK_ENV 必须在导入期报错，而不是返回 None 后在任意属性访问处崩溃
+_env_name = os.environ.get('FLASK_ENV', 'development')
+if _env_name not in config_by_name:
+    raise ValueError(f"未知的 FLASK_ENV={_env_name!r}，可选值: {', '.join(config_by_name)}")
+current_config = config_by_name[_env_name]

@@ -14,8 +14,10 @@ from config import current_config
 # ========== 全局配置 ==========
 music = Blueprint('music', __name__, url_prefix="/music")
 AES_KEY = getattr(current_config, 'NETEASE_MUSIC_AES_KEY', b"e82ckenh8dichen8")
+REQUEST_TIMEOUT = getattr(current_config, 'REQUEST_TIMEOUT', 10)
 MUSIC_LEVEL_MAP = {
     'standard': "标准音质",
+    'higher': "较高音质",
     'exhigh': "极高音质",
     'lossless': "无损音质",
     'hires': "Hires音质",
@@ -94,10 +96,18 @@ def hash_hex_digest(text: str) -> str:
 
 
 def parse_cookie(text: str) -> Dict[str, str]:
-    if not text.strip():
+    if not text or not text.strip():
         return {}
-    cookie_list = [item.strip().split('=', 1) for item in text.strip().split(';') if item.strip()]
-    return {k.strip(): v.strip() for k, v in cookie_list if len(v) >= 1}
+    result = {}
+    for item in text.strip().split(';'):
+        # 缺少 '=' 的片段直接忽略，避免解包时 ValueError 导致解析接口 500
+        if '=' not in item:
+            continue
+        key, value = item.split('=', 1)
+        key = key.strip()
+        if key:
+            result[key] = value.strip()
+    return result
 
 
 def read_cookie() -> str:
@@ -138,7 +148,7 @@ def request_post(url: str, params: str, cookie: Dict[str, str]) -> Dict[str, Uni
 
     try:
         response = requests.post(
-            url, headers=headers, cookies=cookies, data={"params": params}, timeout=10
+            url, headers=headers, cookies=cookies, data={"params": params}, timeout=REQUEST_TIMEOUT
         )
         response.raise_for_status()
         return response.json()
@@ -244,7 +254,7 @@ def get_songs_detail(song_ids: List[Union[str, int]]) -> Dict[str, Union[str, in
         # 构建批量请求数据
         song_list = [{"id": str(song_id), "v": 0} for song_id in song_ids]
         data = {'c': json.dumps(song_list)}
-        response = requests.post(url, data=data, headers=WEB_HEADERS, timeout=10)
+        response = requests.post(url, data=data, headers=WEB_HEADERS, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return _parse_json_safe(response, "批量获取歌曲详情")
     except requests.RequestException as e:
@@ -260,7 +270,7 @@ def get_song_lyric(song_id: Union[str, int], cookies: Dict[str, str]) -> Dict[st
     }
     try:
         response = requests.post(
-            url, data=data, cookies=cookies, headers=WEB_HEADERS, timeout=10
+            url, data=data, cookies=cookies, headers=WEB_HEADERS, timeout=REQUEST_TIMEOUT
         )
         response.raise_for_status()
         return _parse_json_safe(response, "获取歌词")
@@ -297,6 +307,9 @@ def song_parse():
         return jsonify({"status": 400, 'msg': url_data.get('message', '获取播放URL失败')}), 400
     data_list = url_data.get('data', [])
     if not data_list or not data_list[0].get('url'):
+        # -110 = 上游要求登录/开通 VIP 才能拿到播放链接
+        if data_list and data_list[0].get('code') == -110:
+            return jsonify({"status": 403, 'msg': '该歌曲为 VIP / 需登录版权歌曲，请配置有效的网易云 Cookie 后再试'}), 403
         return jsonify({"status": 400, 'msg': '信息获取不完整'}), 400
 
     detail_data = get_song_detail(data_list[0]['id'])
@@ -308,8 +321,8 @@ def song_parse():
     song = songs[0]
 
     lyric_data = get_song_lyric(data_list[0]['id'], cookies)
-    lyric = lyric_data.get('lrc', {}).get('lyric', '')
-    tlyric = lyric_data.get('tlyric', {}).get('lyric', '')
+    lyric = (lyric_data.get('lrc') or {}).get('lyric', '')
+    tlyric = (lyric_data.get('tlyric') or {}).get('lyric', '')
 
     song_info = SongInfo(
         id=data_list[0]['id'],
@@ -317,8 +330,8 @@ def song_parse():
         pic_url=song.get('al', {}).get('picUrl', ''),
         artist='/'.join([ar.get('name', '') for ar in song.get('ar', []) if ar.get('name')]),
         album=song.get('al', {}).get('name', '未知专辑'),
-        level=get_music_level(data_list[0]['level']),
-        size=format_file_size(data_list[0]['size']),
+        level=get_music_level(data_list[0].get('level', '')),
+        size=format_file_size(data_list[0].get('size', 0)),
         url=data_list[0]['url'],
         lyric=lyric,
         tlyric=tlyric
@@ -359,14 +372,16 @@ def search_song():
     page = request.args.get('page', 0, type=int)
     if page < 0:
         page = 0
-    offset = page * 50
+    offset = page * 30
 
     try:
         encoded_name = urllib.parse.quote(name)
         url = f'https://music.163.com/api/search/get?s={encoded_name}&type=1&limit=30&offset={offset}'
-        response = requests.get(url, headers=WEB_HEADERS, timeout=10)
+        response = requests.get(url, headers=WEB_HEADERS, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         data = _parse_json_safe(response, "搜索音乐")
+        if data.get('code') == 502:
+            return jsonify(data), 502
         # 老搜索接口的 album 不含 picUrl，批量补真实封面（失败不影响搜索结果返回）
         songs = (data.get('result') or {}).get('songs') or []
         if songs:
@@ -415,7 +430,7 @@ def get_playlist(sid: int):
             # 如果没有配置Cookie，使用默认的os=pc
             headers_with_cookie['Cookie'] = 'os=pc'
             current_app.logger.warning("使用默认Cookie，部分功能可能受限")
-        response = requests.get(url, headers=headers_with_cookie, timeout=10)
+        response = requests.get(url, headers=headers_with_cookie, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return jsonify(_parse_json_safe(response, "获取歌单详情"))
     except requests.RequestException as e:
@@ -430,7 +445,7 @@ def get_playlist(sid: int):
 def userlist(uid: int):
     try:
         url = f'https://music.163.com/api/user/playlist/?offset=0&limit=100&uid={uid}'
-        response = requests.get(url, headers=WEB_HEADERS, timeout=10)
+        response = requests.get(url, headers=WEB_HEADERS, timeout=REQUEST_TIMEOUT)
         response.raise_for_status()
         return jsonify(_parse_json_safe(response, "获取用户歌单"))
     except requests.RequestException as e:
@@ -452,12 +467,12 @@ def song_url(song_id: int):
             return jsonify({
                 "code": 200,
                 "data": {
-                    "id": url_data['data'][0]['id'],
-                    "url": url_data['data'][0]['url'],
-                    "br": url_data['data'][0]['br'],
-                    "size": url_data['data'][0]['size'],
-                    "level": url_data['data'][0]['level'],
-                    "encodeType": url_data['data'][0]['encodeType']
+                    "id": url_data['data'][0].get('id'),
+                    "url": url_data['data'][0].get('url'),
+                    "br": url_data['data'][0].get('br'),
+                    "size": url_data['data'][0].get('size'),
+                    "level": url_data['data'][0].get('level'),
+                    "encodeType": url_data['data'][0].get('encodeType')
                 }
             })
         else:
@@ -507,44 +522,102 @@ def song_lyric(song_id: int):
 def song_cover(song_id: int):
     try:
         song_info = get_song_detail(song_id)
-        if song_info and song_info.get('songs'):
-            pic_url = song_info['songs'][0]['al']['picUrl']
+        songs = (song_info.get('songs') or []) if isinstance(song_info, dict) else []
+        pic_url = (songs[0].get('al') or {}).get('picUrl', '') if songs else ''
+        if pic_url:
             return jsonify({
                 "code": 200,
                 "data": {"picUrl": pic_url}
             })
         return jsonify({
             "code": 404,
-            "data": {"picUrl": "https://picsum.photos/56/56?random=1"}
-        })
+            "data": {"picUrl": "/static/img/placeholder.svg"}
+        }), 404
     except Exception as e:
         current_app.logger.error(f"获取封面接口错误：{str(e)}")
         return jsonify({
             "code": 500,
-            "data": {"picUrl": "https://picsum.photos/56/56?random=1"}
-        })
+            "data": {"picUrl": "/static/img/placeholder.svg"}
+        }), 500
+
+# 热门歌单：上游数据统一入口
+def fetch_upstream_hot_playlists():
+    """从网易云接口获取热门歌单列表；失败时抛异常。"""
+    params = {
+        'cat': '全部',
+        'order': 'hot',
+        'limit': 100,
+        'offset': 0
+    }
+    resp = requests.get(
+        'https://music.163.com/api/playlist/list',
+        params=params,
+        headers=WEB_HEADERS,
+        timeout=REQUEST_TIMEOUT
+    )
+    resp.raise_for_status()
+    data = _parse_json_safe(resp, "获取热门歌单")
+    if data.get('code') == 502:
+        raise ValueError('上游返回 502')
+    return (data.get('result') or {}).get('playlists') or data.get('playlists') or []
+
+
+def _hot_playlist_row_to_item(row):
+    """把本地配置行转成与网易云接口一致的结构。"""
+    tags_raw = (row.get('tags') or '').strip()
+    tags = [t.strip() for t in tags_raw.split(',') if t.strip()]
+    return {
+        'id': row.get('netease_id'),
+        'name': row.get('name'),
+        'coverImgUrl': row.get('cover_url') or '/static/img/placeholder.svg',
+        'playCount': row.get('play_count') or 0,
+        'trackCount': row.get('track_count') or 0,
+        'creator': {'nickname': row.get('creator') or '未知创作者'},
+        'tags': tags,
+    }
+
+
+def _get_hot_playlist_rows(include_hidden: bool = True):
+    """读取本地热门歌单配置；表不存在或数据库异常时返回 None。"""
+    try:
+        from apps.tool.Mysql import Mysql
+        where = '' if include_hidden else 'WHERE status = 1'
+        with Mysql() as mysql:
+            return mysql.sql(
+                f'''SELECT netease_id, name, cover_url, tags, creator, play_count, track_count, status
+                    FROM hot_playlist {where}
+                    ORDER BY sort_order ASC, id DESC'''
+            ) or []
+    except Exception as db_err:
+        current_app.logger.warning(f"热门歌单本地配置读取失败: {db_err}")
+        return None
+
 
 # 获取热门歌单接口
 @music.route('/hot_playlists')
 def hot_playlists():
     try:
-        params = {
-            'cat': '全部',
-            'order': 'hot',
-            'limit': 100,
-            'offset': 0
-        }
-        resp = requests.get(
-            'https://music.163.com/api/playlist/list',
-            params=params,
-            headers=WEB_HEADERS,
-            timeout=10
-        )
-        resp.raise_for_status()
-        data = _parse_json_safe(resp, "获取热门歌单")
-        if data.get('code') == 502:
-            return jsonify(data), 502
-        playlists = data.get('result', {}).get('playlists') or data.get('playlists') or []
+        source = str(getattr(current_config, 'HOT_PLAYLIST_SOURCE', 'upstream') or 'upstream').strip().lower()
+
+        if source == 'manual':
+            rows = _get_hot_playlist_rows(include_hidden=True)
+            if rows is not None:
+                visible = [r for r in rows if int(r.get('status') or 0) == 1]
+                if rows and not visible:
+                    # 本地已配置但全部隐藏：尊重要求，返回空列表
+                    return jsonify({"code": 200, "playlists": []})
+                if visible:
+                    return jsonify({"code": 200, "playlists": [_hot_playlist_row_to_item(r) for r in visible]})
+                # 本地一条配置都没有：回退上游，避免页面空白
+
+        playlists = fetch_upstream_hot_playlists()
+
+        # 上游模式下也要尊重「后台隐藏」的条目
+        all_rows = _get_hot_playlist_rows(include_hidden=True) or []
+        hidden_ids = {str(r.get('netease_id')) for r in all_rows if int(r.get('status') or 0) == 0}
+        if hidden_ids:
+            playlists = [p for p in playlists if str(p.get('id')) not in hidden_ids]
+
         return jsonify({
             "code": 200,
             "playlists": playlists
@@ -639,8 +712,11 @@ def meting_parse():
 
     try:
         data = _meting_request({'server': 'netease', 'type': type_, 'id': ident})
-        if isinstance(data, dict) and data.get('error'):
-            raise ValueError(str(data['error']))
+        if isinstance(data, dict) and (data.get('error') or data.get('code') in (500, 502)):
+            return jsonify({
+                'code': 502,
+                'message': data.get('message') or data.get('error') or 'Meting 接口暂时不可用'
+            }), 502
         if not isinstance(data, list):
             data = [data] if data else []
 
@@ -662,8 +738,8 @@ def meting_parse():
 
 @music.route('/meting/audio')
 def meting_audio():
-    """Meting 音频流代理：?id=歌曲ID&type=url|lrc|pic
-    解决浏览器直连第三方 API 的跨域问题，并跟随 302 到真实音频
+    """Meting 通道：?id=歌曲ID&type=url|lrc|pic
+    type=url 返回 302 让浏览器直连网易云 CDN（支持进度拖动）；lrc/pic 由服务器代理。
     """
     ident = (request.args.get('id') or '').strip()
     subtype = request.args.get('type', 'url')
@@ -671,21 +747,40 @@ def meting_audio():
         return 'bad request', 400
     try:
         target = _meting_base_url()
-        resp = requests.get(target, params={'server': 'netease', 'type': subtype, 'id': ident},
-                            stream=True, timeout=20, allow_redirects=True,
-                            headers={'User-Agent': 'Mozilla/5.0'})
+        params = {'server': 'netease', 'type': subtype, 'id': ident}
+
+        if subtype == 'url':
+            # Meting 的 type=url 会 302 到网易云 CDN。直接把 302 转给浏览器，
+            # 让播放器直连 CDN（支持 Range 请求，进度条可拖动），不再由服务器中转音频流。
+            resp = requests.get(target, params=params, allow_redirects=False,
+                                timeout=REQUEST_TIMEOUT, headers={'User-Agent': 'Mozilla/5.0'})
+            location = resp.headers.get('Location') if 300 <= resp.status_code < 400 else None
+            if not location and resp.ok:
+                try:
+                    payload = resp.json()
+                    if isinstance(payload, list) and payload:
+                        payload = payload[0]
+                    if isinstance(payload, dict):
+                        location = payload.get('url') or ''
+                except ValueError:
+                    pass
+            resp.close()
+            if location:
+                return redirect(location, code=302)
+            current_app.logger.error(f"Meting 未返回播放地址 id={ident}")
+            return 'audio url not found', 502
+
+        resp = requests.get(target, params=params, stream=True, timeout=REQUEST_TIMEOUT,
+                            allow_redirects=True, headers={'User-Agent': 'Mozilla/5.0'})
         resp.raise_for_status()
         content_type = resp.headers.get('Content-Type', '')
         if subtype == 'lrc':
-            return Response(resp.content, content_type='text/plain; charset=utf-8')
-        if subtype == 'pic':
-            return Response(resp.content, content_type=content_type or 'image/jpeg')
-        # 音频流：直接转发（上游 Meting 会 302 到真实音频）
-        return Response(
-            resp.iter_content(chunk_size=64 * 1024),
-            content_type=content_type or 'audio/mpeg',
-            direct_passthrough=True
-        )
+            content = resp.content
+            resp.close()
+            return Response(content, content_type='text/plain; charset=utf-8')
+        content = resp.content
+        resp.close()
+        return Response(content, content_type=content_type or 'image/jpeg')
     except Exception as e:
         current_app.logger.error(f"Meting 音频代理失败 id={ident}: {e}")
         return 'audio proxy failed', 502

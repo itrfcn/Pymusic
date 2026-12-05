@@ -28,33 +28,32 @@ function initDiscoverPage() {
     async function fetchData(url, options = {}, retries = 3) {
         // 内部递归函数处理重试逻辑
         async function fetchWithRetry(currentAttempt) {
+            // fetch 本身不支持 timeout 选项，需用 AbortController 实现真正的 10 秒超时
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 10000);
             try {
-                // 发起fetch请求，设置超时和头部信息
                 const response = await fetch(url, {
                     ...options,
+                    signal: controller.signal,
                     headers: {
                         'Content-Type': 'application/json',
                         ...options.headers
-                    },
-                    timeout: 10000 // 10秒超时
+                    }
                 });
 
-                // 检查响应状态
                 if (!response.ok) {
                     throw new Error(`HTTP错误: ${response.status}`);
                 }
-
-                // 返回JSON数据
                 return await response.json();
             } catch (error) {
-                // 如果还有重试次数，进行重试
                 if (currentAttempt < retries) {
-                    // 可以添加指数退避策略，每次重试等待时间递增
-                    const delay = 1000 * Math.pow(2, currentAttempt); // 1s, 2s, 4s递增
+                    const delay = 1000 * Math.pow(2, currentAttempt);
                     await new Promise(resolve => setTimeout(resolve, delay));
                     return fetchWithRetry(currentAttempt + 1);
                 }
-                throw error; // 向上抛出最终错误
+                throw error;
+            } finally {
+                clearTimeout(timer);
             }
         }
 
@@ -96,7 +95,7 @@ function initDiscoverPage() {
         dataStore.allPlaylists = data.playlists.map(playlist => ({
             id: playlist.id,
             name: playlist.name,
-            cover: playlist.coverImgUrl || `https://picsum.photos/300/300?random=${playlist.id}`,
+            cover: playlist.coverImgUrl || `/static/img/placeholder.svg`,
             playCount: playlist.playCount || 0,
             creator: playlist.creator ? playlist.creator.nickname : '未知创作者',
             tags: playlist.tags || [],
@@ -154,7 +153,7 @@ function initDiscoverPage() {
             const items = data && data.playlists ? data.playlists : [];
             if (!items.length) { section.style.display = 'none'; return; }
             list.innerHTML = items.map(function (p) {
-                const cover = p.cover_url || 'https://picsum.photos/300/300?random=' + p.netease_id;
+                const cover = p.cover_url || '/static/img/placeholder.svg';
                 return '<div class="recommend-card" data-nid="' + window.escapeHtml(p.netease_id) + '">' +
                     '<span class="recommend-badge">编辑推荐</span>' +
                     '<img src="' + window.escapeHtml(cover) + '" alt="' + window.escapeHtml(p.name) + '" loading="lazy">' +
@@ -211,7 +210,7 @@ function initDiscoverPage() {
         if (retryBtn) {
             retryBtn.addEventListener('click', () => {
                 elements.categoryContainer.innerHTML = '<div class="category-loading">加载分类中...</div>';
-                fetchCategories();
+                fetchHotPlaylists();
             });
         }
     }
@@ -354,11 +353,11 @@ function initDiscoverPage() {
 
             // 设置卡片内容
             card.innerHTML = `
-                <img src="${playlist.cover}" alt="${window.escapeHtml(playlist.name)}" class="playlist-cover" loading="lazy">
+                <img src="${window.escapeHtml(playlist.cover)}" alt="${window.escapeHtml(playlist.name)}" class="playlist-cover" loading="lazy">
                 <div class="playlist-info">
                     <div class="playlist-name">${window.escapeHtml(playlist.name)}</div>
                     <div class="playlist-meta">
-                        <span class="creator">${playlist.creator}</span>
+                        <span class="creator">${window.escapeHtml(playlist.creator)}</span>
                         <span class="play-count">${formatPlayCount(playlist.playCount)}</span>
                     </div>
                 </div>
@@ -551,7 +550,7 @@ function initDiscoverPage() {
                 <div class="song-index">${index + 1}</div>
                 <div class="song-info">
                     <div class="song-name">${window.escapeHtml(song.name)}</div>
-                    <div class="song-artist">${artists}</div>
+                    <div class="song-artist">${window.escapeHtml(artists)}</div>
                 </div>
                 <div class="song-duration">${formattedDuration}</div>
             `;
@@ -580,7 +579,7 @@ function initDiscoverPage() {
                         normalized.album = {
                             id: normalized.al.id,
                             name: normalized.al.name,
-                            picUrl: normalized.al.picUrl || normalized.al.pic || 'https://picsum.photos/56/56?random=1'
+                            picUrl: normalized.al.picUrl || normalized.al.pic || '/static/img/placeholder.svg'
                         };
                     }
 

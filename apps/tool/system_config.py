@@ -28,6 +28,10 @@ CONFIG_ITEMS = [
          options=['self', 'meting'], desc='打开音乐解析页时默认选中的通道：self=自建接口，meting=Meting 接口'),
     dict(key='DEFAULT_PARSE_METHOD', label='默认解析方式', group='网易云音乐', type='select', target='class',
          options=['link', 'playlist'], desc='打开音乐解析页时默认选中的解析方式：link=歌曲，playlist=歌单'),
+    # 内容来源
+    dict(key='HOT_PLAYLIST_SOURCE', label='热门歌单来源', group='内容来源', type='select', target='class',
+         options=['upstream', 'manual'],
+         desc='upstream=实时请求网易云接口；manual=使用后台「热门歌单」维护的本地配置'),
     # 会话
     dict(key='SESSION_LIFETIME_DAYS', label='登录有效期（天）', group='会话', type='int', target='app',
          min=1, max=365, desc='用户与管理员登录态的保持天数'),
@@ -58,8 +62,11 @@ def _cfg_class():
     return current_config or Config
 
 
+MASKED_VALUE = '********'
+
+
 def get_current_values():
-    """返回当前生效值（用于后台展示）"""
+    """返回当前生效值（用于后台展示；敏感凭据默认掩码）"""
     cls = _cfg_class()
     values = {}
     for item in CONFIG_ITEMS:
@@ -67,6 +74,8 @@ def get_current_values():
         if key == 'SESSION_LIFETIME_DAYS':
             days = getattr(cls, 'PERMANENT_SESSION_LIFETIME', timedelta(days=7)).days
             values[key] = days
+        elif key == 'NETEASE_MUSIC_COOKIE':
+            values[key] = MASKED_VALUE if getattr(cls, key, '') else ''
         else:
             values[key] = getattr(cls, key, '')
     return values

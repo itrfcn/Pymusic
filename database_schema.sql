@@ -28,6 +28,23 @@ CREATE TABLE IF NOT EXISTS home_playlist (
     create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 热门歌单本地配置表（管理员维护，用于「发现音乐」页热门歌单区）
+-- 来源开关：system_config.HOT_PLAYLIST_SOURCE = upstream | manual
+CREATE TABLE IF NOT EXISTS hot_playlist (
+    id          INT AUTO_INCREMENT PRIMARY KEY,
+    netease_id  VARCHAR(64)  NOT NULL COMMENT '网易云歌单ID',
+    name        VARCHAR(100) NOT NULL,
+    cover_url   TEXT,
+    tags        VARCHAR(200) COMMENT '逗号分隔，首个作为分类',
+    creator     VARCHAR(100),
+    play_count  BIGINT DEFAULT 0,
+    track_count INT DEFAULT 0,
+    sort_order  INT DEFAULT 0,
+    status      TINYINT(1) DEFAULT 1,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_hot_netease_id (netease_id)
+);
+
 -- 系统设置表（后台可配置项，覆盖环境变量默认值）
 CREATE TABLE IF NOT EXISTS system_config (
     config_key   VARCHAR(64)  NOT NULL PRIMARY KEY,

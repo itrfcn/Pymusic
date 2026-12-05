@@ -169,9 +169,9 @@
                     id: item.song_id,
                     name: item.name || `歌曲ID: ${item.song_id}`,
                     ar: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
-                    al: { picUrl: item.cover_url || '/static/img/logo.png' },
+                    al: { picUrl: item.cover_url || '/static/img/placeholder.svg' },
                     artists: item.artist ? [{ name: item.artist }] : [{ name: '未知歌手' }],
-                    album: { picUrl: item.cover_url || '/static/img/logo.png' }
+                    album: { picUrl: item.cover_url || '/static/img/placeholder.svg' }
                 }));
 
                 // 无论是否标记了has_details，都使用统一的处理逻辑
@@ -196,8 +196,8 @@
                         <div class="item-content">
                             <div class="item-rank">${rank}</div>
                             <div class="song-cover">
-                                <img src="${songInfo.al.picUrl}" alt="${window.escapeHtml(songInfo.name)}"
-                                     loading="lazy" onerror="this.src='/static/img/logo.png'">
+                                <img src="${window.escapeHtml(songInfo.al.picUrl)}" alt="${window.escapeHtml(songInfo.name)}"
+                                     loading="lazy" onerror="this.src='/static/img/placeholder.svg'">
                                 <div class="cover-play"><i class="fa-solid fa-play"></i></div>
                             </div>
                             <div class="song-details">
@@ -467,9 +467,9 @@
         id: songId,
         name: songInfo.name || `歌曲ID: ${songId}`,
         ar: songInfo.ar || songInfo.artists || [{ name: songInfo.ar_name || songInfo.artist || '未知歌手' }],
-        al: songInfo.al || songInfo.album || { picUrl: songInfo.pic || songInfo.picUrl || '/static/img/logo.png' },
+        al: songInfo.al || songInfo.album || { picUrl: songInfo.pic || songInfo.picUrl || '/static/img/placeholder.svg' },
         artists: songInfo.ar || songInfo.artists || [{ name: songInfo.ar_name || songInfo.artist || '未知歌手' }],
-        album: songInfo.al || songInfo.album || { picUrl: songInfo.pic || songInfo.picUrl || '/static/img/logo.png' }
+        album: songInfo.al || songInfo.album || { picUrl: songInfo.pic || songInfo.picUrl || '/static/img/placeholder.svg' }
     };
 
     // 使用标准的播放接口：把当前历史页歌曲作为完整播放列表，
@@ -486,10 +486,16 @@
     }
 }
 
-    // 页面加载时立即初始化，使用setTimeout确保DOM完全准备就绪
-    setTimeout(() => {
+    // 脚本自身与 SPA 切页都可能触发初始化，500ms 内去重避免重复请求/重复渲染
+    let lastHistoryInitAt = 0;
+    function initHistoryOnce() {
+        const now = Date.now();
+        if (now - lastHistoryInitAt < 500) return;
+        lastHistoryInitAt = now;
         loadPlayHistory();
-    }, 100);
+    }
+
+    setTimeout(initHistoryOnce, 100);
 
     // 支持手动刷新播放历史数据
     window.refreshPlayHistory = function() {
@@ -497,9 +503,7 @@
     };
 
     // main.js 切到历史页时会尝试调用 window.initHistoryPage
-    window.initHistoryPage = function() {
-        loadPlayHistory();
-    };
+    window.initHistoryPage = initHistoryOnce;
 
     // 初始化加载时间
     window.lastLoadTime = 0;

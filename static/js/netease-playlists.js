@@ -137,7 +137,7 @@ function initNeteasePlaylistsPage() {
                     dataStore.allPlaylists = data.playlist.map(playlist => ({
                         id: playlist.id,
                         name: playlist.name,
-                        cover: playlist.coverImgUrl || `https://picsum.photos/300/300?random=${playlist.id}`,
+                        cover: playlist.coverImgUrl || `/static/img/placeholder.svg`,
                         playCount: playlist.playCount || 0,
                         creator: playlist.creator ? playlist.creator.nickname : '未知创作者',
                         tags: playlist.tags || [],
@@ -153,11 +153,11 @@ function initNeteasePlaylistsPage() {
 
                         playlistItem.innerHTML = `
                             <div class="playlist-cover">
-                                <img src="${playlist.coverImgUrl || 'https://picsum.photos/150/150?random=1'}" alt="${window.escapeHtml(playlist.name)}">
+                                <img src="${window.escapeHtml(playlist.coverImgUrl || '/static/img/placeholder.svg')}" alt="${window.escapeHtml(playlist.name)}" loading="lazy" decoding="async">
                             </div>
                             <div class="playlist-info">
                                 <h3 class="playlist-name">${window.escapeHtml(playlist.name)}</h3>
-                                <p class="playlist-description">${playlist.description || '暂无描述'}</p>
+                                <p class="playlist-description">${window.escapeHtml(playlist.description || '暂无描述')}</p>
                                 <div class="playlist-meta">
                                     <span><i class="fa-solid fa-music"></i> ${playlist.trackCount} 首歌曲</span>
                                     <span><i class="fa-solid fa-eye"></i> ${playlist.playCount || 0} 次播放</span>
@@ -177,7 +177,7 @@ function initNeteasePlaylistsPage() {
                 }
             })
             .catch(error => {
-                showToast('获取网易云歌单失败:', error);
+                showToast('获取网易云歌单失败', 'error');
                 playlistsContainer.innerHTML = '<div class="error-message">网络错误，请稍后重试</div>';
             })
             .finally(() => {
@@ -236,7 +236,10 @@ function initNeteasePlaylistsPage() {
         isLoadingPlaylistDetail = true; // 设置加载状态为true
         // 查找歌单数据
         const playlist = dataStore.allPlaylists.find(p => p.id === playlistId);
-        if (!playlist) return;
+        if (!playlist) {
+            isLoadingPlaylistDetail = false;
+            return;
+        }
 
         // 保存当前歌单到数据存储
         dataStore.currentPlaylist = playlist;
@@ -279,9 +282,13 @@ function initNeteasePlaylistsPage() {
             modalElements.songList.innerHTML = `
                 <div class="error-message">
                     加载歌曲列表出错
-                    <button class="retry-button" onclick="showPlaylistDetail(${playlistId})">重试</button>
+                    <button class="retry-button" data-retry-playlist="${playlistId}">重试</button>
                 </div>
             `;
+            const retryBtn = modalElements.songList.querySelector('[data-retry-playlist]');
+            if (retryBtn) {
+                retryBtn.addEventListener('click', () => showPlaylistDetail(playlistId));
+            }
         } finally {
             isLoadingPlaylistDetail = false; // 无论成功或失败，都重置加载状态
         }
@@ -317,7 +324,7 @@ function initNeteasePlaylistsPage() {
                     <div class="song-index">${index + 1}</div>
                     <div class="song-info">
                         <div class="song-name">${window.escapeHtml(song.name)}</div>
-                        <div class="song-artist">${artists}</div>
+                        <div class="song-artist">${window.escapeHtml(artists)}</div>
                     </div>
                     <div class="song-duration">${formattedDuration}</div>
                 `;
@@ -346,7 +353,7 @@ function initNeteasePlaylistsPage() {
                             normalized.album = {
                                 id: normalized.al.id,
                                 name: normalized.al.name,
-                                picUrl: normalized.al.picUrl || normalized.al.pic || 'https://picsum.photos/56/56?random=1'
+                                picUrl: normalized.al.picUrl || normalized.al.pic || '/static/img/placeholder.svg'
                             };
                         }
 
@@ -445,10 +452,10 @@ function initNeteasePlaylistsPage() {
             });
         }
 
-        // 初始化弹窗功能（只执行一次）
-        if (!window.modalInitialized) {
+        // 按弹窗 DOM 实例初始化：SPA 切页后 DOM 会重建，全局标志会导致按钮失效
+        if (!modalElements.modal.dataset.modalInitialized) {
             initModal();
-            window.modalInitialized = true;
+            modalElements.modal.dataset.modalInitialized = '1';
         }
     }
 

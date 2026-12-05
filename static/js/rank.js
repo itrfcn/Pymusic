@@ -133,11 +133,11 @@ function initRankPage() {
             item.innerHTML = `
             <div class="rank-number ${rank <= 3 ? 'top-' + rank : ''}">${rank}</div>
             <div class="rank-song-info">
-                <img src="${song.cover || 'https://picsum.photos/id/237/300/300'}" alt="${window.escapeHtml(song.name)}" class="song-cover">
+                <img src="${window.escapeHtml(song.cover || '/static/img/placeholder.svg')}" alt="${window.escapeHtml(song.name)}" class="song-cover" loading="lazy" decoding="async">
                 <div class="rank-song-details">
                     <div class="rank-song-name">${window.escapeHtml(song.name)}</div>
-                    <div class="rank-song-artist">${song.artist}</div>
-                    ${song.album ? `<div class="rank-song-album">${song.album}</div>` : ''}
+                    <div class="rank-song-artist">${window.escapeHtml(song.artist)}</div>
+                    ${song.album ? `<div class="rank-song-album">${window.escapeHtml(song.album)}</div>` : ''}
                 </div>
             </div>
         `;

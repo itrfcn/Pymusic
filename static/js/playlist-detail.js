@@ -104,11 +104,11 @@ function renderPlaylistDetail(playlistData) {
                 const mimeType = coverUrl.startsWith('/9j/') ? 'image/jpeg' : 'image/png';
                 plCoverImg.src = `data:${mimeType};base64,${coverUrl}`;
             } else {
-                plCoverImg.src = '/static/img/logo.png';
+                plCoverImg.src = '/static/img/placeholder.svg';
             }
         } else {
             // 如果没有封面，使用默认封面
-            plCoverImg.src = '/static/img/logo.png';
+            plCoverImg.src = '/static/img/placeholder.svg';
         }
         plCoverImg.alt = playlistData.playlist?.name || '歌单封面';
     }
@@ -222,8 +222,8 @@ function renderSongList(songs) {
             <td role="cell" class="pl-col-title">
                 <div class="pl-song-name">${window.escapeHtml(song.name)}</div>
             </td>
-            <td role="cell" class="pl-col-artist">${song.artist}</td>
-            <td role="cell" class="pl-col-album">${song.album}</td>
+            <td role="cell" class="pl-col-artist">${window.escapeHtml(song.artist)}</td>
+            <td role="cell" class="pl-col-album">${window.escapeHtml(song.album)}</td>
 
             <td role="cell" class="pl-col-action">
                 <button class="pl-btn-play-song" aria-label="播放歌曲" title="播放">
@@ -320,6 +320,10 @@ async function removeSongFromPlaylist(songId) {
             data = await response.json();
         } catch (e) {
             // 忽略JSON解析错误
+        }
+
+        if (!response.ok) {
+            throw new Error(data.message || `服务器错误: ${response.status}`);
         }
 
         // 清除缓存，强制重新加载歌单详情
@@ -482,28 +486,8 @@ async function updatePlaylist() {
         closeAllModals();
         showToast('歌单更新成功');
     } catch (error) {
-        // 本地强制更新UI显示
-        if (document.querySelector('.pl-title')) {
-            document.querySelector('.pl-title').textContent = title;
-            document.querySelector('.pl-title').title = title;
-        }
-        if (document.querySelector('.pl-description')) {
-            document.querySelector('.pl-description').textContent = description;
-            document.querySelector('.pl-description').title = description;
-        }
-
-        // 更新编辑模态框中的值，确保下次打开时显示最新值
-        if (document.getElementById('pl-edit-name')) {
-            document.getElementById('pl-edit-name').value = title;
-        }
-        if (document.getElementById('pl-edit-description')) {
-            document.getElementById('pl-edit-description').value = description;
-        }
-
-        // 直接更新侧边栏中对应歌单的名称
-        updateSidebarPlaylistName(getPlaylistId(), title);
-        closeAllModals();
-        showToast('歌单更新成功');
+        // 失败时保留原有数据，不能把网络错误伪装成更新成功
+        showToast('歌单更新失败：' + (error && error.message ? error.message : '请稍后重试'), 'error');
     }
 }
 
@@ -609,37 +593,6 @@ function updateSidebarPlaylistInfo(playlistId, newName = null, newSongCount = nu
 // 保持向后兼容
 function updateSidebarPlaylistName(playlistId, newName) {
     updateSidebarPlaylistInfo(playlistId, newName);
-}
-
-// 显示Toast通知 - 使用更简洁的方式
-function showToast(message, type = 'success') {
-    let toast = document.getElementById('silent-toast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'silent-toast';
-        toast.style.cssText = `
-            position: fixed;
-            top: 10px;
-            right: 10px;
-            padding: 5px 10px;
-            background: transparent;
-            color: transparent;
-            border: none;
-            pointer-events: none;
-            z-index: 9999;
-            opacity: 0;
-            transition: opacity 0.3s;
-        `;
-        document.body.appendChild(toast);
-    }
-
-    toast.textContent = message;
-    toast.style.opacity = '0.01'; // 几乎不可见
-
-    // 1秒后完全隐藏
-    setTimeout(() => {
-        toast.style.opacity = '0';
-    }, 1000);
 }
 
 // 播放全部歌曲

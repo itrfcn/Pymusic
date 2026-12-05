@@ -31,8 +31,9 @@ Pymusic是一个基于Flask框架开发的现代化在线音乐播放平台，�
 - **歌单同步**：自动同步网易云音乐用户的歌单到平台
 - **播放列表**：底部播放器自带播放列表面板，支持顺序/随机/单曲循环等播放模式
 - **首页运营位**：管理员可在后台配置首页轮播图与推荐歌单
-- **系统设置**：后台可视化配置运行参数（如音乐解析默认通道/方式），覆盖环境变量默认值
-- **管理后台**：原生 JS 实现的轻量管理界面（7个页面：仪表盘/用户管理/歌单管理/首页轮播/首页推荐/账号设置/系统设置）
+- **热门歌单管理**：后台可维护热门歌单本地配置（增删改/排序/显示隐藏），支持一键从网易云同步；来源可切换 `upstream`（实时拉取网易云）或 `manual`（本地配置优先），隐藏项对所有来源生效
+- **系统设置**：后台分组标签页方式配置运行参数（解析通道/方式、热门歌单来源、限流、黑白名单等），切换分组不丢失未保存修改，保存立即生效
+- **管理后台**：原生 JS 实现的轻量管理界面（8个页面：仪表盘/用户管理/歌单管理/首页轮播/首页推荐/热门歌单/账号设置/系统设置）
 - **数据分析**：用户增长、网站访问量等多维度数据统计和可视化
 
 ### 技术亮点
@@ -176,12 +177,16 @@ Pymusic/
 | DB_PASSWORD | string | - | 数据库密码 | my-secret-password |
 | DB_NAME | string | music | 数据库名称 | music |
 | NETEASE_MUSIC_COOKIE | string | - | 网易云音乐Cookie | __remember_me=xxx; MUSIC_U=xxx; |
-| DEFAULT_MUSIC_QUALITY | string | standard | 默认音质 | standard / lossless / hires |
+| DEFAULT_MUSIC_QUALITY | string | standard | 默认音质 | standard / higher / exhigh / lossless / hires / sky / jyeffect / jymaster |
+| METING_API_URL | string | https://api.qijieya.cn/meting/ | Meting 解析通道服务地址 | 可换成自建 Meting |
+| DEFAULT_PARSE_CHANNEL | string | self | 解析页默认通道 | self / meting |
+| DEFAULT_PARSE_METHOD | string | link | 解析页默认方式 | link / playlist |
 | LOG_LEVEL | string | INFO | 日志级别 | INFO |
 | LOG_FILE | string | logs/app.log | 日志文件路径 | logs/app.log |
 | IP_RATE_LIMIT_ENABLED | boolean | True | 是否启用IP访问限制 | True |
-| IP_RATE_LIMIT | integer | 100 | 每分钟最大请求数 | 200 |
-| IP_RATE_LIMIT_WINDOW | integer | 60 | 时间窗口（秒） | 300 |
+| IP_RATE_LIMIT_AUTH | integer | 20 | 认证类接口每窗口最大请求数 | 20 |
+| IP_RATE_LIMIT_API | integer | 300 | 普通动态接口每窗口最大请求数 | 300 |
+| IP_RATE_LIMIT_WINDOW | integer | 60 | 时间窗口（秒） | 60 |
 
 > 提示：部分运行参数（如音乐解析默认通道/方式）可在管理后台「系统设置」页配置，存于 `system_config` 表并优先于环境变量默认值。
 
@@ -193,16 +198,17 @@ Pymusic/
 ```
 GET /music/search?name={关键词}&page={页码}
 ```
-搜索结果会自动批量补充真实专辑封面（`album.picUrl`）。
+搜索结果会自动批量补充真实专辑封面（`album.picUrl`）。每页固定 30 条，`page` 从 0 开始。
 
-#### 解析音乐
+#### 解析音乐（自建通道）
 ```
 GET /music/jx?ids={song_id}&level={音质}&type={返回类型}
 ```
 参数说明：
-- `ids`：音乐ID
-- `level`：可选值为 `standard`（标准音质）、`exhigh`（极高）、`lossless`（无损）、`hires`（Hi-Res）、`sky`（沉浸环绕声）、`jyeffect`（高清环绕声）、`jymaster`（超清母带）
-- `type`：可选值为 `json`（返回JSON格式）、`text`（文本格式）、`url`（音乐资源URL）
+- `ids` / `url`：二选一，支持歌曲ID或分享链接（自动提取ID）
+- `level`：可选值为 `standard`（标准音质）、`higher`（较高）、`exhigh`（极高）、`lossless`（无损）、`hires`（Hi-Res）、`sky`（沉浸环绕声）、`jyeffect`（高清环绕声）、`jymaster`（超清母带）
+- `type`：可选值为 `json`（返回JSON格式）、`text`（文本格式）、`down`（302跳转音乐资源）
+- VIP/需登录版权歌曲：未配置有效 Cookie 时返回 `403`，提示需配置网易云 Cookie
 
 #### 获取歌单详情
 ```
@@ -224,11 +230,23 @@ GET /music/song/lyric/{song_id}
 GET /music/song/cover/{song_id}
 ```
 
-#### Meting 代理接口
+#### Meting 解析接口
+```
+GET /music/meting?type=song|playlist&id={id}
+```
+Meting 通道解析，返回结构与 `/music/jx` 不同；是否可解析 VIP 歌曲取决于 Meting 服务配置。
+
+#### Meting 音频/歌词/封面代理
 ```
 GET /music/meting/audio?id={song_id}&type=url|lrc|pic
 ```
-音频/歌词/封面代理转发，解决浏览器直连第三方API的跨域问题。
+`type=url` 返回 302 直连网易云 CDN（支持 Range 拖动进度），`lrc` 返回歌词文本，`pic` 返回封面图。
+
+#### 热门歌单
+```
+GET /music/hot_playlists
+```
+来源由后台「系统设置 → 热门歌单来源」控制：`upstream` 实时拉取网易云，`manual` 使用后台维护的本地配置（本地为空时回退上游）。后台标记为隐藏的歌单对所有来源生效。
 
 ### 用户相关API
 
@@ -334,7 +352,7 @@ music = Blueprint('music', __name__, url_prefix="/music")
 
 ### 3. 管理模块 (apps/admin.py)
 
-管理模块为管理员提供用户管理、歌单管理、首页运营位配置和系统设置等功能。
+管理模块为管理员提供用户管理、歌单管理、首页运营位配置、热门歌单配置和系统设置等功能。
 
 ```python
 # 管理蓝图注册
@@ -347,7 +365,8 @@ admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 - 歌单管理（查看、编辑、删除）
 - 首页轮播图管理（增删改、排序）
 - 首页推荐歌单管理（增删改、排序）
-- 系统设置（运行参数可视化配置）
+- 热门歌单管理（本地配置增删改、排序、显示隐藏、一键同步上游）
+- 系统设置（分组标签页可视化配置，保存立即生效）
 
 **核心函数**：
 - `admin_login()`：管理员登录，验证管理员账号和密码
@@ -384,7 +403,7 @@ analytics_bp = Blueprint('analytics', __name__, url_prefix='/analytics')
 - `analyze_play_statistics()`：分析播放统计数据，包括最受欢迎的歌曲和歌手
 
 **实现细节**：
-- 读取系统日志文件分析访问量
+- 读取系统日志文件分析访问量（只统计动态请求，静态资源不计入访问量/路径/IP统计）
 - 使用数据库查询统计用户和播放数据
 - 支持自定义时间范围查询
 
@@ -431,6 +450,7 @@ analytics_bp = Blueprint('analytics', __name__, url_prefix='/analytics')
 ```
 首页轮播图表 (home_banner)
 首页推荐歌单表 (home_playlist)
+热门歌单表 (hot_playlist)
 系统设置表 (system_config)
 
 用户表 (user) ←─── 播放历史表 (play_history)
@@ -473,6 +493,24 @@ analytics_bp = Blueprint('analytics', __name__, url_prefix='/analytics')
 | config_key | VARCHAR(64) | PRIMARY KEY | 配置键 |
 | config_value | TEXT | NOT NULL | 配置值 |
 | updated_at | TIMESTAMP | ON UPDATE CURRENT_TIMESTAMP | 更新时间 |
+
+### 热门歌单表 (hot_playlist)
+
+| 字段名 | 类型 | 约束 | 描述 |
+|-------|------|------|------|
+| id | INT | PRIMARY KEY AUTO_INCREMENT | 主键 |
+| netease_id | VARCHAR(64) | NOT NULL，UNIQUE | 网易云歌单ID |
+| name | VARCHAR(100) | NOT NULL | 歌单名称 |
+| cover_url | TEXT | NULL | 封面地址 |
+| tags | VARCHAR(200) | NULL | 逗号分隔标签，首个作为分类 |
+| creator | VARCHAR(100) | NULL | 创建者 |
+| play_count | BIGINT | DEFAULT 0 | 播放量 |
+| track_count | INT | DEFAULT 0 | 歌曲数 |
+| sort_order | INT | DEFAULT 0 | 排序权重（越小越靠前） |
+| status | TINYINT(1) | DEFAULT 1 | 状态（1:显示，0:隐藏） |
+| create_time | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | 创建时间 |
+
+> 老库无需手动建表：后台首次访问「热门歌单」时自动 `CREATE TABLE IF NOT EXISTS`。
 
 ### 用户表 (user)
 
@@ -524,21 +562,22 @@ analytics_bp = Blueprint('analytics', __name__, url_prefix='/analytics')
 ## 🔒 安全特性
 
 ### 防护措施
-- **IP访问限制**：限制每个IP的请求频率
+- **IP访问限制**：按作用域分级限流，静态资源豁免，认证接口严格限制防爆破，普通动态接口放宽
 - **SQL注入防护**：使用参数化查询和正则检测
 - **XSS防护**：输入过滤和输出编码
 - **CSRF防护**：全站状态变更接口的CSRF Token校验（Flask-WTF）
 - **异常User-Agent检测**：拦截异常访问
-- **请求内容检查**：检测恶意请求内容
+- **请求内容检查**：检测恶意请求内容（管理后台接口由登录 + CSRF 保护，不做内容扫描避免误伤）
 
 ### 安全配置
 
 在`.env`文件中可以配置以下安全参数：
 
 ```bash
-# IP访问限制
+# IP访问限制（分级：认证接口严格限制防爆破，普通动态接口放宽）
 IP_RATE_LIMIT_ENABLED=True
-IP_RATE_LIMIT=100
+IP_RATE_LIMIT_AUTH=20
+IP_RATE_LIMIT_API=300
 IP_RATE_LIMIT_WINDOW=60
 
 # 恶意请求检测

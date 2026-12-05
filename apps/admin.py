@@ -1,8 +1,12 @@
 from flask import Blueprint, request, jsonify, current_app, session, render_template
 from functools import wraps
 from apps.tool.Mysql import Mysql
-from apps.tool.security import hash_password, verify_password
+from apps.tool.security import (
+    hash_password, verify_password,
+    is_login_locked, record_login_failure, clear_login_failures,
+)
 from apps.tool.auth_decorators import admin_required
+from apps.tool.captcha import issue_captcha, check_captcha
 
 # 创建admin蓝图
 admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -10,10 +14,26 @@ admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
 # 管理页面路由
 @admin_bp.route('/')
 def admin_index():
-    """
-    渲染管理页面
-    """
-    return render_template('admin/index.html')
+    """渲染管理页外壳；未登录时前端显示登录框，所有数据接口由 admin_required 鉴权。"""
+    return render_template('admin/index.html', admin_base=current_app.config.get('ADMIN_PATH', '/admin'))
+
+
+# 后台登录验证码图片（SVG）
+@admin_bp.route('/captcha')
+def admin_captcha():
+    """返回自绘验证码；答案存在 session 里，一次性使用。"""
+    svg = issue_captcha()
+    from flask import Response
+    resp = Response(svg, mimetype='image/svg+xml')
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
+
+
+def _admin_captcha_from_request():
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        return str(data.get('captcha', '') or '').strip()
+    return request.form.get('captcha', '').strip()
 
 
 # 管理员登录接口
@@ -35,29 +55,37 @@ def admin_login():
         # 参数验证
         if not username or not password:
             return jsonify({'code': 400, 'msg': '请提供用户名和密码', 'data': None}), 400
-            
+
+        # 验证码校验（一次性、带时效）
+        if not check_captcha(_admin_captcha_from_request()):
+            return jsonify({'code': 400, 'msg': '验证码错误或已过期，请刷新后重试', 'data': None}), 400
+
+        # 与用户登录共用账号维度失败锁定，抵御分布式爆破
+        locked = is_login_locked(username)
+        if locked > 0:
+            return jsonify({'code': 429, 'msg': '失败次数过多，请稍后再试', 'data': None}), 429
+
         # 查询用户信息
         with Mysql() as mysql:
             user = mysql.sql("SELECT id, username, password, status, is_admin FROM user WHERE username=%s AND deleted = 0", [username])
-            
-            # 用户不存在或密码错误
+
+            # 用户不存在或密码错误：统一响应，避免枚举账号状态
             if not user:
+                record_login_failure(username)
                 return jsonify({'code': 401, 'msg': '用户名或密码错误', 'data': None}), 401
-                
+
             user = user[0]
-            
-            # 检查用户状态
-            if user['status'] != 0:
-                return jsonify({'code': 403, 'msg': '账号已禁用', 'data': None}), 403
-                
-            # 检查是否为管理员
-            if not user['is_admin']:
-                return jsonify({'code': 403, 'msg': '没有管理员权限', 'data': None}), 403
-                
+
             # 验证密码（兼容存量 SHA-256，命中后自动升级为 scrypt）
             ok, upgraded_hash = verify_password(user['password'], password)
             if not ok:
-                return jsonify({'message': '用户名或密码错误'}), 401
+                record_login_failure(username)
+                return jsonify({'code': 401, 'msg': '用户名或密码错误', 'data': None}), 401
+
+            if user['status'] != 0 or not user['is_admin']:
+                return jsonify({'code': 401, 'msg': '用户名或密码错误', 'data': None}), 401
+
+            clear_login_failures(username)
 
             if upgraded_hash:
                 mysql.sql("UPDATE user SET password=%s WHERE id=%s", [upgraded_hash, user['id']])
@@ -306,6 +334,9 @@ def update_system_settings():
         # 先全部校验，避免部分写入
         normalized = {}
         for key, value in data.items():
+            # 掩码表示“不修改”，避免保存时把 ******** 写成真实 Cookie
+            if key == 'NETEASE_MUSIC_COOKIE' and value == sc.MASKED_VALUE:
+                continue
             try:
                 normalized[key] = sc.normalize(key, value)
             except ValueError as e:
@@ -483,6 +514,191 @@ def admin_edit_home_playlist(item_id):
     except Exception as e:
         current_app.logger.error(f"管理员操作首页歌单失败: {str(e)}")
         return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# ==================== 热门歌单（本地配置） ====================
+
+_hot_playlist_table_ready = False
+
+
+def _ensure_hot_playlist_table():
+    """热门歌单表按需创建，避免老库漏执行迁移。"""
+    global _hot_playlist_table_ready
+    if _hot_playlist_table_ready:
+        return
+    with Mysql() as mysql:
+        mysql.sql(
+            '''CREATE TABLE IF NOT EXISTS hot_playlist (
+                id          INT AUTO_INCREMENT PRIMARY KEY,
+                netease_id  VARCHAR(64)  NOT NULL COMMENT '网易云歌单ID',
+                name        VARCHAR(100) NOT NULL,
+                cover_url   TEXT,
+                tags        VARCHAR(200) COMMENT '逗号分隔，首个作为分类',
+                creator     VARCHAR(100),
+                play_count  BIGINT DEFAULT 0,
+                track_count INT DEFAULT 0,
+                sort_order  INT DEFAULT 0,
+                status      TINYINT(1) DEFAULT 1,
+                create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_hot_netease_id (netease_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'''
+        )
+    _hot_playlist_table_ready = True
+
+
+def _normalize_hot_playlist(data):
+    """校验并提取热门歌单字段。"""
+    name = (data.get('name') or '').strip()
+    netease_id = str(data.get('netease_id') or '').strip()
+    if not name or not netease_id:
+        raise ValueError('歌单名称和网易云歌单ID不能为空')
+    try:
+        sort_order = int(data.get('sort_order', 0))
+    except (ValueError, TypeError):
+        raise ValueError('排序值必须是整数')
+    try:
+        play_count = int(data.get('play_count', 0) or 0)
+    except (ValueError, TypeError):
+        raise ValueError('播放量必须是整数')
+    try:
+        track_count = int(data.get('track_count', 0) or 0)
+    except (ValueError, TypeError):
+        raise ValueError('歌曲数必须是整数')
+    tags_raw = str(data.get('tags') or '').strip()
+    tags = ','.join([t.strip() for t in tags_raw.split(',') if t.strip()])
+    return {
+        'name': name,
+        'netease_id': netease_id,
+        'cover_url': (data.get('cover_url') or '').strip(),
+        'tags': tags,
+        'creator': (data.get('creator') or '').strip(),
+        'play_count': play_count,
+        'track_count': track_count,
+        'sort_order': sort_order,
+        'status': 1 if data.get('status', True) else 0,
+    }
+
+
+# 管理员接口：热门歌单列表
+@admin_bp.route('/hot_playlists', methods=['GET'])
+@admin_required
+def admin_hot_playlists():
+    try:
+        _ensure_hot_playlist_table()
+        with Mysql() as mysql:
+            rows = mysql.sql(
+                '''SELECT id, netease_id, name, cover_url, tags, creator,
+                          play_count, track_count, sort_order, status, create_time
+                   FROM hot_playlist ORDER BY sort_order ASC, id DESC'''
+            )
+        return jsonify({'code': 200, 'msg': '获取热门歌单成功', 'data': {'items': rows or []}}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员获取热门歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：新增热门歌单
+@admin_bp.route('/hot_playlists', methods=['POST'])
+@admin_required
+def admin_add_hot_playlist():
+    try:
+        _ensure_hot_playlist_table()
+        data = request.get_json(silent=True) or {}
+        item = _normalize_hot_playlist(data)
+        with Mysql() as mysql:
+            dup = mysql.sql('SELECT id FROM hot_playlist WHERE netease_id=%s', [item['netease_id']])
+            if dup:
+                return jsonify({'code': 400, 'msg': '该网易云歌单ID已存在', 'data': None}), 400
+            mysql.sql(
+                '''INSERT INTO hot_playlist (netease_id, name, cover_url, tags, creator, play_count, track_count, sort_order, status)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)''',
+                [item['netease_id'], item['name'], item['cover_url'], item['tags'], item['creator'],
+                 item['play_count'], item['track_count'], item['sort_order'], item['status']]
+            )
+        current_app.logger.info(f"管理员新增热门歌单: {item['name']}")
+        return jsonify({'code': 200, 'msg': '添加成功', 'data': None}), 200
+    except ValueError as ve:
+        return jsonify({'code': 400, 'msg': str(ve), 'data': None}), 400
+    except Exception as e:
+        current_app.logger.error(f"管理员新增热门歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：修改/删除热门歌单
+@admin_bp.route('/hot_playlists/<int:item_id>', methods=['PUT', 'DELETE'])
+@admin_required
+def admin_edit_hot_playlist(item_id):
+    try:
+        _ensure_hot_playlist_table()
+        with Mysql() as mysql:
+            existing = mysql.sql('SELECT id FROM hot_playlist WHERE id=%s', [item_id])
+            if not existing:
+                return jsonify({'code': 404, 'msg': '热门歌单不存在', 'data': None}), 404
+            if request.method == 'DELETE':
+                mysql.sql('DELETE FROM hot_playlist WHERE id=%s', [item_id])
+                current_app.logger.info(f"管理员删除热门歌单 {item_id}")
+                return jsonify({'code': 200, 'msg': '删除成功', 'data': None}), 200
+
+            data = request.get_json(silent=True) or {}
+            item = _normalize_hot_playlist(data)
+            dup = mysql.sql('SELECT id FROM hot_playlist WHERE netease_id=%s AND id<>%s',
+                            [item['netease_id'], item_id])
+            if dup:
+                return jsonify({'code': 400, 'msg': '该网易云歌单ID已存在', 'data': None}), 400
+            mysql.sql(
+                '''UPDATE hot_playlist SET netease_id=%s, name=%s, cover_url=%s, tags=%s, creator=%s,
+                   play_count=%s, track_count=%s, sort_order=%s, status=%s WHERE id=%s''',
+                [item['netease_id'], item['name'], item['cover_url'], item['tags'], item['creator'],
+                 item['play_count'], item['track_count'], item['sort_order'], item['status'], item_id]
+            )
+        current_app.logger.info(f"管理员修改热门歌单 {item_id}")
+        return jsonify({'code': 200, 'msg': '保存成功', 'data': None}), 200
+    except ValueError as ve:
+        return jsonify({'code': 400, 'msg': str(ve), 'data': None}), 400
+    except Exception as e:
+        current_app.logger.error(f"管理员操作热门歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': '系统错误', 'data': None}), 500
+
+
+# 管理员接口：一键同步上游热门歌单到本地配置
+@admin_bp.route('/hot_playlists/sync', methods=['POST'])
+@admin_required
+def admin_sync_hot_playlists():
+    try:
+        from apps.music import fetch_upstream_hot_playlists
+        playlists = fetch_upstream_hot_playlists()
+        if not playlists:
+            return jsonify({'code': 502, 'msg': '上游没有返回歌单数据', 'data': None}), 502
+
+        _ensure_hot_playlist_table()
+        inserted, skipped = 0, 0
+        with Mysql() as mysql:
+            for p in playlists:
+                netease_id = str(p.get('id') or '').strip()
+                name = (p.get('name') or '').strip()
+                if not netease_id or not name:
+                    skipped += 1
+                    continue
+                dup = mysql.sql('SELECT id FROM hot_playlist WHERE netease_id=%s', [netease_id])
+                if dup:
+                    skipped += 1
+                    continue
+                mysql.sql(
+                    '''INSERT INTO hot_playlist (netease_id, name, cover_url, tags, creator, play_count, track_count)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)''',
+                    [netease_id, name,
+                     p.get('coverImgUrl') or '',
+                     ','.join(p.get('tags') or []),
+                     (p.get('creator') or {}).get('nickname') or '',
+                     p.get('playCount') or 0,
+                     p.get('trackCount') or 0]
+                )
+                inserted += 1
+        current_app.logger.info(f"管理员同步热门歌单成功: 新增 {inserted}，跳过 {skipped}")
+        return jsonify({'code': 200, 'msg': f'同步完成：新增 {inserted}，跳过 {skipped}', 'data': None}), 200
+    except Exception as e:
+        current_app.logger.error(f"管理员同步热门歌单失败: {str(e)}")
+        return jsonify({'code': 500, 'msg': f'同步失败: {str(e)}', 'data': None}), 500
 
 
 # 管理员接口：获取所有用户列表
@@ -876,6 +1092,14 @@ def update_single_user(user_id):
                 'data': None
             }), 400
             
+            # 提权只能由 ID=1 的超级管理员完成，避免普通管理员批量制造管理员
+            if 'is_admin' in data and current_admin_id != 1:
+                return jsonify({
+                    'code': 403,
+                    'msg': '只有ID为1的管理员可以修改管理员权限',
+                    'data': None
+                }), 403
+
             # 允许修改的字段列表
             allowed_fields = ['username', 'status', 'is_admin', 'password', 'netease_user_id']
             update_fields = []
@@ -1000,10 +1224,12 @@ def ban_user(target_user_id):
             
         with Mysql() as mysql:
             # 检查用户是否存在
-            select_sql = "SELECT id FROM user WHERE id = %s AND deleted = 0"
+            select_sql = "SELECT id, is_admin FROM user WHERE id = %s AND deleted = 0"
             user = mysql.sql(select_sql, [target_user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
+            if user[0].get('is_admin') and current_user_id != 1:
+                return jsonify({'code': 403, 'msg': '只有ID为1的管理员可以封禁管理员', 'data': None}), 403
 
             # 封禁用户（status: 0=正常, 1=封禁）
             ban_sql = "UPDATE user SET status = 1 WHERE id = %s"
@@ -1032,12 +1258,15 @@ def unban_user(target_user_id):
     管理员解放用户
     """
     try:
+        current_user_id = session.get('user_id')
         with Mysql() as mysql:
             # 检查用户是否存在
-            select_sql = "SELECT id FROM user WHERE id = %s AND deleted = 0"
+            select_sql = "SELECT id, is_admin FROM user WHERE id = %s AND deleted = 0"
             user = mysql.sql(select_sql, [target_user_id])
             if not user:
                 return jsonify({'code': 404, 'msg': '用户不存在', 'data': None}), 404
+            if user[0].get('is_admin') and current_user_id != 1:
+                return jsonify({'code': 403, 'msg': '只有ID为1的管理员可以解封管理员', 'data': None}), 403
             
             # 解放用户（status: 0=正常）
             unban_sql = "UPDATE user SET status = 0 WHERE id = %s"

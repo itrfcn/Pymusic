@@ -1,5 +1,6 @@
 import os
 import re
+import secrets
 import logging
 import time
 from typing import List, Dict, Tuple, Optional
@@ -29,6 +30,40 @@ ip_requests: Dict[str, Dict[str, List[float]]] = {}
 _last_bucket_gc: Dict[str, float] = {}
 # 恶意请求记录
 malicious_requests: Dict[str, int] = {}
+# 恶意请求计数的定期清理时间戳（避免字典无限增长）
+_last_malicious_gc: Dict[str, float] = {}
+# 日志/检测时必须脱敏的字段
+SENSITIVE_FIELDS = {
+    'password', 'old_password', 'new_password', 'current_password',
+    'token', 'csrf_token', 'cookie', 'secret', 'api_key'
+}
+
+
+def safe_for_log(data) -> str:
+    """把请求参数转为字符串用于日志与检测，敏感字段一律替换为 ***。"""
+    if hasattr(data, 'to_dict'):
+        data = data.to_dict(flat=True)
+    if not isinstance(data, dict):
+        return str(data)
+    return str({k: ('***' if str(k).lower() in SENSITIVE_FIELDS else v)
+                for k, v in data.items()})
+
+
+def _admin_prefix() -> str:
+    """管理后台路径前缀（带尾部斜杠），用于 API 判定与限流分级。"""
+    path = str(getattr(current_config, 'ADMIN_PATH', '/admin') or '/admin').strip()
+    if not path.startswith('/'):
+        path = '/' + path
+    return path.rstrip('/') + '/'
+
+
+def is_api_request() -> bool:
+    """判断当前请求是否为 API（API 错误必须返回 JSON，前端才能统一处理）。"""
+    return request.path.startswith(('/music/', '/user/', _admin_prefix(), '/analytics/'))
+
+
+def error_json(message: str, status: int):
+    return jsonify({'code': status, 'message': message}), status
 
 
 def is_ip_whitelisted(ip: str) -> bool:
@@ -61,7 +96,7 @@ AUTH_RATE_LIMIT_ENDPOINTS = {
     ('POST', '/user/register'),
     ('POST', '/user/update_password'),
     ('POST', '/user/update_account_info'),
-    ('POST', '/admin/login'),
+    ('POST', _admin_prefix() + 'login'),
 }
 
 # 静态资源前缀（不计入限流）
@@ -110,6 +145,9 @@ def check_ip_rate_limit(ip: str, scope: str = 'api') -> Tuple[bool, int]:
         _last_bucket_gc[ip] = current_time
         for ip_key in [k for k, v in ip_requests.items() if not any(v.values())]:
             ip_requests.pop(ip_key, None)
+        # 同步清理已消失 IP 的回收时间戳
+        for stale_ip in [k for k, t in _last_bucket_gc.items() if current_time - t > 300]:
+            _last_bucket_gc.pop(stale_ip, None)
 
     # 检查请求数是否超过限制
     if len(bucket) >= limit:
@@ -206,34 +244,13 @@ def check_malicious_request(request_data: str) -> Tuple[bool, str]:
 
 # ======================== 日志辅助函数 ========================
 def get_real_ip(request):
-    """获取真实的客户端IP地址，支持反向代理环境
-    
-    优先检查常见的反向代理头，最后回退到remote_addr
-    
-    Args:
-        request: Flask请求对象
-    
-    Returns:
-        str: 真实的IP地址
+    """获取客户端 IP。
+
+    反向代理场景由 ProxyFix 中间件按可信跳数改写 remote_addr；
+    这里绝不再手动读取 X-Real-IP / X-Forwarded-For，否则客户端可伪造请求头
+    绕过 IP 白名单、黑名单和频率限制。
     """
-    # 只有部署在可信反向代理（如宝塔/Nginx）后面时才信任代理头，
-    # 否则客户端可以随意伪造这两个头绕过 IP 频率限制和黑名单。
-    if TRUST_PROXY_HEADERS:
-        # 宝塔面板等反向代理常用的头
-        real_ip = request.headers.get('X-Real-IP')
-        if real_ip:
-            return real_ip
-
-        # 标准的X-Forwarded-For头（可能包含多个IP，取第一个）
-        x_forwarded_for = request.headers.get('X-Forwarded-For')
-        if x_forwarded_for:
-            # X-Forwarded-For可能包含多个代理IP，取第一个非空值
-            ips = [ip.strip() for ip in x_forwarded_for.split(',') if ip.strip()]
-            if ips:
-                return ips[0]
-
-    # 回退到原始的remote_addr
-    return request.remote_addr
+    return request.remote_addr or '0.0.0.0'
 
 def log_request_details(logger, request, level, message, **kwargs):
     """记录请求详细信息的辅助函数
@@ -323,12 +340,22 @@ def create_app(config_name=None) -> Flask:
         temp_logger.error(f"配置加载失败: {str(e)}")
         raise
     
-    # SECRET_KEY 安全校验：生产环境必须配置且不能是开发默认值
+    # SECRET_KEY 安全校验：生产环境必须配置强随机密钥；
+    # 非生产环境未配置时临时生成，避免历史上固定弱密钥导致 session 可伪造。
     weak_keys = {'dev-secret-key-for-development', 'your-secret-key-here'}
     secret_key = app.config.get('SECRET_KEY')
-    if not app.debug and not app.testing:
-        if not secret_key or secret_key in weak_keys:
+    if not secret_key or secret_key in weak_keys:
+        if os.environ.get('FLASK_ENV', 'development') == 'production':
             error_msg = "生产环境必须通过 .env 配置强随机的 SECRET_KEY"
+            temp_logger.error(error_msg)
+            raise ValueError(error_msg)
+        app.config['SECRET_KEY'] = secrets.token_hex(32)
+        temp_logger.warning("未配置 SECRET_KEY：已生成临时密钥，重启后登录态将失效")
+
+    if os.environ.get('FLASK_ENV', 'development') == 'production':
+        db_password = app.config.get('DB_PASSWORD', '')
+        if not db_password or db_password == '123456':
+            error_msg = "生产环境必须通过 .env 配置数据库密码 DB_PASSWORD"
             temp_logger.error(error_msg)
             raise ValueError(error_msg)
     
@@ -388,13 +415,20 @@ def create_app(config_name=None) -> Flask:
         def set_csrf_cookie(response):
             """每个响应下发 CSRF token cookie，供前端脚本读取。"""
             response.set_cookie('csrf_token', generate_csrf(), httponly=False,
-                                samesite='Lax', path='/')
+                                samesite='Lax', secure=request.is_secure, path='/')
             return response
+
+        # 管理后台前缀可配置，避免使用人人皆知的 /admin 被目录扫描命中
+        admin_path = str(getattr(current_config, 'ADMIN_PATH', '/admin') or '/admin').strip()
+        if not admin_path.startswith('/'):
+            admin_path = '/' + admin_path
+        admin_path = admin_path.rstrip('/') or '/admin'
+        app.config['ADMIN_PATH'] = admin_path
 
         # 注册蓝图
         app.register_blueprint(music, url_prefix='/music')  # 音乐相关API路由
         app.register_blueprint(user, url_prefix='/user')    # 用户相关API路由
-        app.register_blueprint(admin_bp, url_prefix='/admin')  # 管理相关API路由
+        app.register_blueprint(admin_bp, url_prefix=admin_path)  # 管理相关API路由（隐藏入口）
         app.register_blueprint(analytics_bp, url_prefix='/analytics')  # 数据分析相关API路由
         app.logger.info("蓝图注册完成并添加日志中间件")
     except Exception as e:
@@ -438,16 +472,15 @@ def create_app(config_name=None) -> Flask:
                 rate_limit_passed, remaining = check_ip_rate_limit(client_ip, scope)
                 if not rate_limit_passed:
                     app.logger.warning(f"IP访问频率限制({scope}): {client_ip} | {request.method} {request.path} 超过限制")
-                    if request.path.startswith(('/user/', '/admin/', '/music/', '/analytics/')):
+                    if request.path.startswith(('/user/', _admin_prefix(), '/music/', '/analytics/')):
                         from flask import jsonify
                         return jsonify({'message': '请求过于频繁，请稍后再试'}), 429
                     abort(429, description="请求过于频繁，请稍后再试")
             
             # 4. 异常User-Agent检测
             if detect_abnormal_ua(user_agent):
+                # 仅记录告警：正常脚本客户端也可能命中，避免误伤
                 app.logger.warning(f"异常User-Agent检测: {client_ip} | UA: {user_agent}")
-                # 可以选择记录日志或者直接拒绝访问
-                # abort(403, description="不允许的访问方式")
             
             # 5. 拦截特定扫描User-Agent
             if block_scan_ua(user_agent):
@@ -455,27 +488,28 @@ def create_app(config_name=None) -> Flask:
                 abort(403, description="不允许的访问方式")
             
             # 5. 恶意请求检测
-            if current_config.MALICIOUS_REQUEST_DETECTION:
+            # 管理后台接口已由登录 + CSRF + 限流保护，且配置值（Cookie/URL/UA 关键字）
+            # 本身就可能包含敏感词，对这里做内容扫描只会误伤管理员保存设置。
+            admin_api = request.path.startswith(_admin_prefix())
+            if current_config.MALICIOUS_REQUEST_DETECTION and not admin_api:
                 # 收集请求数据进行检测
                 request_data = ""
                 
-                # 检查URL参数
+                # 检查URL参数 / 表单数据（密码等字段脱敏后再参与检测与日志）
                 if request.args:
-                    request_data += str(request.args)
-                
-                # 检查表单数据
+                    request_data += safe_for_log(request.args)
                 if request.form:
-                    request_data += str(request.form)
-                
+                    request_data += safe_for_log(request.form)
+
                 # 检查JSON数据
                 try:
                     if request.is_json:
                         json_data = request.get_json()
-                        # 特殊处理：移除cover_url字段以避免Base64被误判
-                        if isinstance(json_data, dict) and 'cover_url' in json_data:
+                        if isinstance(json_data, dict):
                             json_data_copy = json_data.copy()
-                            del json_data_copy['cover_url']
-                            request_data += str(json_data_copy)
+                            # cover_url 允许 base64 图片，避免被 XSS 规则误判
+                            json_data_copy.pop('cover_url', None)
+                            request_data += safe_for_log(json_data_copy)
                         else:
                             request_data += str(json_data)
                 except Exception:
@@ -490,7 +524,12 @@ def create_app(config_name=None) -> Flask:
                 # 检测恶意请求
                 is_malicious, attack_type = check_malicious_request(request_data)
                 if is_malicious:
-                    # 记录恶意请求
+                    # 每小时清理一次长期不再出现的恶意计数，避免字典无界增长
+                    now = time.time()
+                    if now - _last_malicious_gc.get('__gc__', 0) > 3600:
+                        malicious_requests.clear()
+                        _last_malicious_gc['__gc__'] = now
+
                     if client_ip in malicious_requests:
                         malicious_requests[client_ip] += 1
                     else:
@@ -505,8 +544,9 @@ def create_app(config_name=None) -> Flask:
                     abort(403, description="请求包含恶意内容")
             
             # 6. 记录请求信息（可选；静态资源豁免时 remaining 为 None）
-            remaining_info = f"{remaining}" if remaining is not None else "静态豁免"
-            app.logger.info(f"防护扫描通过: {client_ip} | 剩余请求: {remaining_info} | UA: {user_agent}")
+            # 静态资源不算真实访问量，不打"防护扫描通过"日志，避免访问统计被 CSS/JS/图片灌水
+            if remaining is not None:
+                app.logger.info(f"防护扫描通过: {client_ip} | 剩余请求: {remaining} | UA: {user_agent}")
             
         app.logger.info("全局防护扫描中间件注册完成")
     except Exception as e:
@@ -628,8 +668,11 @@ def _register_routes(app: Flask) -> None:
         # 6. 记录正常访问日志
         log_request_details(app.logger, request, 'info', f"加载页面片段: {page}")
         
-        # 7. 渲染页面片段并返回
-        return render_template(template_file)
+        # 7. 渲染页面片段并返回（about 页需要根据解析通道裁剪接口文档）
+        return render_template(
+            template_file,
+            parse_channel=str(getattr(current_config, 'DEFAULT_PARSE_CHANNEL', 'self') or 'self').strip().lower()
+        )
     
     @app.errorhandler(404)
     def not_found(error) -> tuple:
@@ -640,6 +683,8 @@ def _register_routes(app: Flask) -> None:
         # 记录详细404错误信息
         log_request_details(app.logger, request, 'warning', 
                            f"页面404: {request.path}")
+        if is_api_request():
+            return error_json('资源不存在', 404)
         return render_template('404.html'), 404
     
     @app.errorhandler(403)
@@ -651,6 +696,8 @@ def _register_routes(app: Flask) -> None:
         # 记录详细403错误信息
         log_request_details(app.logger, request, 'warning', 
                            f"禁止访问: {request.path} | 原因: {str(error.description) if hasattr(error, 'description') else '未知原因'}")
+        if is_api_request():
+            return error_json('禁止访问', 403)
         return '<h1>禁止访问</h1>', 403
 
 
@@ -663,6 +710,8 @@ def _register_routes(app: Flask) -> None:
         # 记录详细429错误信息
         log_request_details(app.logger, request, 'warning', 
                            f"请求过于频繁: {request.path}")
+        if is_api_request():
+            return error_json('请求过于频繁，请稍后再试', 429)
         return '<h1>请求过于频繁，请稍后再试</h1>', 429
     
     @app.errorhandler(405)
@@ -674,6 +723,8 @@ def _register_routes(app: Flask) -> None:
         # 记录详细405错误信息
         log_request_details(app.logger, request, 'warning', 
                            f"方法不允许: {request.path}")
+        if is_api_request():
+            return error_json('方法不允许', 405)
         return '<h1>方法不允许</h1>', 405
     
     @app.errorhandler(500)
@@ -687,6 +738,9 @@ def _register_routes(app: Flask) -> None:
                            f"服务器内部错误: {str(error)}", 
                            exc_info=True)
         
+        if is_api_request():
+            return error_json('服务器内部错误，请稍后重试', 500)
+
         # 检查是否存在自定义500错误页面
         error_template_path = os.path.join(app.template_folder, '500.html')
         if os.path.exists(error_template_path):

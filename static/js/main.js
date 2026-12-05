@@ -66,17 +66,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
                                     } else {
                                         // 不是有效的base64，使用默认图片
-                                        imgSrc = '/static/img/logo.png';
+                                        imgSrc = '/static/img/placeholder.svg';
 
                                     }
                                 }
                                 
                                 // 安全地使用封面图，如果加载失败显示默认图标
-                                coverElement = `<img src="${imgSrc}" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" style="width: 24px; height: 24px; object-fit: cover; border-radius: 4px; margin-right: 8px; display: inline-block !important; vertical-align: middle;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';" />`;
+                                coverElement = `<img src="${window.escapeHtml(imgSrc)}" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" loading="lazy" decoding="async" style="width: 24px; height: 24px; object-fit: cover; border-radius: 4px; margin-right: 8px; display: inline-block !important; vertical-align: middle;" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';" />`;
                             } catch (e) {
 
                                 // 出错时使用默认封面
-                                coverElement = `<img src="/static/img/logo.png" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" />`;
+                                coverElement = `<img src="/static/img/placeholder.svg" class="playlist-cover-img" alt="${window.escapeHtml(playlist.name)}" />`;
                             }
                         } else {
                             // 没有封面URL时使用默认图标
@@ -142,8 +142,9 @@ document.addEventListener('DOMContentLoaded', () => {
     let isSeeking = false;
     // 标记是否正在调整音量
     let isAdjustingVolume = false;
+    let isAdjustingLyricsVolume = false;
     // 默认封面地址
-    const DEFAULT_COVER = '/static/img/logo.png';
+    const DEFAULT_COVER = '/static/img/placeholder.svg';
     // 当前封面地址（供全屏歌词背景使用）
     let currentCoverUrl = DEFAULT_COVER;
     // 播放模式：list 列表循环 / one 单曲循环 / random 随机播放
@@ -205,7 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="lyrics-overlay-inner">
             <div class="lyrics-left">
                 <div class="disc">
-                    <img class="disc-img" src="/static/img/logo.png" alt="封面">
+                    <img class="disc-img" src="/static/img/placeholder.svg" alt="封面">
                 </div>
                 <h2 class="lyrics-song-title">暂未选中歌曲</h2>
                 <p class="lyrics-song-artist">请选择歌曲</p>
@@ -231,10 +232,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="lpb-track"><div class="lpb-fill"></div></div>
                 <span class="lpb-time lpb-dur">0:00</span>
             </div>
+            <div class="lpb-volume">
+                <button class="btn lpb-volume-btn" title="静音" type="button"><i class="fa-solid fa-volume-high"></i></button>
+                <div class="lpb-volume-slider"><div class="lpb-volume-fill"></div></div>
+            </div>
         </div>
     `;
     // 挂到 body 上，避免受 main-view 布局影响
     document.body.appendChild(lyricsPanel);
+
+    // 歌词页底部控制条的音量控件
+    const lpbVolumeBtn = lyricsPanel.querySelector('.lpb-volume-btn');
+    const lpbVolumeSlider = lyricsPanel.querySelector('.lpb-volume-slider');
+    const lpbVolumeFill = lyricsPanel.querySelector('.lpb-volume-fill');
 
     // 应用封面：同步底栏封面、全屏歌词唱片与模糊背景
     function applyCover(url) {
@@ -872,44 +882,39 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // 更新播放进度
-    function updateProgress() {
-        const { currentTime, duration } = audio;
-        // 如果有总时长
-        if (duration) {
-            // 计算进度百分比
-            const progressPercent = (currentTime / duration) * 100;
-            // 更新进度条宽度
-            progressBar.style.width = `${progressPercent}%`;
-            // 更新时间显示
-            currentTimeEl.textContent = formatTime(currentTime);
-            durationEl.textContent = formatTime(duration);
-            // 同步歌词页底部控制条的进度与时间
-            const lpbFill = lyricsPanel.querySelector('.lpb-fill');
-            if (lpbFill) {
-                lpbFill.style.width = `${progressPercent}%`;
-                lyricsPanel.querySelector('.lpb-cur').textContent = formatTime(currentTime);
-                lyricsPanel.querySelector('.lpb-dur').textContent = formatTime(duration);
-            }
-            // 如果歌词可见则更新歌词高亮
-            if (lyricsVisible) {
-                updateLyricsHighlight(currentTime);
-            }
+    // 两处进度条共用的渲染与跳转逻辑
+    function renderProgressUI(percent, currentTime, duration) {
+        const width = `${percent}%`;
+        progressBar.style.width = width;
+        currentTimeEl.textContent = formatTime(currentTime);
+        durationEl.textContent = formatTime(duration);
+        const lpbFill = lyricsPanel.querySelector('.lpb-fill');
+        if (lpbFill) {
+            lpbFill.style.width = width;
+            lyricsPanel.querySelector('.lpb-cur').textContent = formatTime(currentTime);
+            lyricsPanel.querySelector('.lpb-dur').textContent = formatTime(duration);
         }
     }
 
-    // 设置播放进度
-    function setProgress(e) {
-        // 获取进度条容器的边界信息
-        const rect = progressContainer.getBoundingClientRect();
-        // 计算点击位置的相对位置
-        const posX = (e.clientX - rect.left) / rect.width;
-        // 获取音频总时长
-        const duration = audio.duration;
-        // 如果有总时长则设置当前播放时间
-        if (duration) {
-            audio.currentTime = Math.min(Math.max(posX, 0), 1) * duration;
+    function seekByClientX(clientX, element) {
+        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        const rect = element.getBoundingClientRect();
+        const pos = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
+        audio.currentTime = pos * audio.duration;
+    }
+
+    // 更新播放进度
+    function updateProgress() {
+        const { currentTime, duration } = audio;
+        if (duration && Number.isFinite(duration)) {
+            renderProgressUI((currentTime / duration) * 100, currentTime, duration);
+            if (lyricsVisible) updateLyricsHighlight(currentTime);
         }
+    }
+
+    // 底栏进度条跳转
+    function setProgress(e) {
+        seekByClientX(e.clientX, progressContainer);
     }
 
     // 格式化时间显示（秒转为分:秒格式）
@@ -919,51 +924,57 @@ document.addEventListener('DOMContentLoaded', () => {
         return `${minutes}:${secs < 10 ? '0' : ''}${secs}`;
     }
 
-    // 设置音量
-    function setVolume(e) {
-        // 获取音量滑块容器的边界信息
-        const rect = volumeSliderContainer.getBoundingClientRect();
-        // 计算点击位置的相对位置
-        const posX = (e.clientX - rect.left) / rect.width;
-        // 限制音量在0-1之间
-        const volume = Math.min(Math.max(posX, 0), 1);
-        // 设置音频音量
-        audio.volume = volume;
-        // 更新音量滑块显示
-        volumeSlider.style.width = `${volume * 100}%`;
-        // 更新音量图标
+    // 同步底栏与歌词页的音量显示
+    function syncVolumeUI() {
+        const volume = audio.muted ? 0 : audio.volume;
+        const percent = `${volume * 100}%`;
+        if (volumeSlider) volumeSlider.style.width = percent;
+        if (lpbVolumeFill) lpbVolumeFill.style.width = percent;
         updateVolumeIcon(volume);
     }
 
-    // 更新音量图标
+    // 应用音量（两处滑块共用）
+    function applyVolume(volume) {
+        if (!Number.isFinite(volume)) return;
+        const v = Math.min(Math.max(volume, 0), 1);
+        audio.volume = v;
+        audio.muted = false;
+        syncVolumeUI();
+    }
+
+    // 底栏音量滑块
+    function setVolume(e) {
+        const rect = volumeSliderContainer.getBoundingClientRect();
+        applyVolume((e.clientX - rect.left) / rect.width);
+    }
+
+    // 歌词页音量滑块
+    function setLyricsVolume(e) {
+        const point = e.touches && e.touches.length ? e.touches[0] : e;
+        const rect = lpbVolumeSlider.getBoundingClientRect();
+        applyVolume((point.clientX - rect.left) / rect.width);
+    }
+
+    // 更新音量图标（底栏 + 歌词页）
     function updateVolumeIcon(volume) {
-        // 根据音量大小选择不同图标
         let iconClass = 'fa-volume-xmark';
         if (volume > 0.5) {
             iconClass = 'fa-volume-high';
         } else if (volume > 0) {
             iconClass = 'fa-volume-low';
         }
-
-        // 更新音量按钮图标
-        volumeBtn.innerHTML = `<i class="fa-solid ${iconClass}"></i>`;
+        const html = `<i class="fa-solid ${iconClass}"></i>`;
+        if (volumeBtn) volumeBtn.innerHTML = html;
+        if (lpbVolumeBtn) lpbVolumeBtn.innerHTML = html;
     }
 
     // 切换静音状态
     function toggleMute() {
-        // 切换静音状态
         audio.muted = !audio.muted;
-        // 如果静音
-        if (audio.muted) {
-            // 隐藏音量滑块
-            volumeSlider.style.width = '0%';
-            updateVolumeIcon(0);
-        } else {
-            // 显示音量滑块
-            volumeSlider.style.width = `${audio.volume * 100}%`;
-            updateVolumeIcon(audio.volume);
-        }
+        syncVolumeUI();
     }
+
+    syncVolumeUI();
 
     // 搜索音乐函数
     async function searchMusic(query) {
@@ -999,7 +1010,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="track-number">${index + 1}</div>
                 <div class="track-info">
                     <div class="track-name">${window.escapeHtml(song.name)}</div>
-                    <div class="track-artist">${song.artists ? song.artists.map(a => a.name).join(' / ') : (song.ar ? song.ar.map(a => a.name).join(' / ') : '')}</div>
+                    <div class="track-artist">${window.escapeHtml(song.artists ? song.artists.map(a => a.name).join(' / ') : (song.ar ? song.ar.map(a => a.name).join(' / ') : ''))}</div>
                 </div>
                 <div class="track-duration">${formatTime((song.duration || song.dt) / 1000)}</div>
             `;
@@ -1070,7 +1081,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 <div class="track-number">${index + 1}</div>
                 <div class="track-info">
                     <div class="track-name">${window.escapeHtml(track.name)}</div>
-                    <div class="track-artist">${(track.artists || []).map(a => a.name).join(' / ')}</div>
+                    <div class="track-artist">${window.escapeHtml((track.artists || []).map(a => a.name).join(' / '))}</div>
                 </div>
                 <div class="track-duration">${formatTime((track.duration || track.dt) / 1000)}</div>
             `;
@@ -1159,6 +1170,22 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('mouseup', () => { isAdjustingVolume = false; });
     // 音量按钮事件
     volumeBtn.addEventListener('click', toggleMute);
+    // 歌词页音量滑块与静音按钮
+    if (lpbVolumeSlider) {
+        lpbVolumeSlider.addEventListener('click', setLyricsVolume);
+        lpbVolumeSlider.addEventListener('mousedown', () => { isAdjustingLyricsVolume = true; });
+        lpbVolumeSlider.addEventListener('touchstart', (e) => {
+            isAdjustingLyricsVolume = true;
+            setLyricsVolume(e);
+        }, { passive: true });
+        lpbVolumeSlider.addEventListener('touchmove', (e) => {
+            if (isAdjustingLyricsVolume) setLyricsVolume(e);
+        }, { passive: true });
+        document.addEventListener('mousemove', (e) => { if (isAdjustingLyricsVolume) setLyricsVolume(e); });
+        document.addEventListener('mouseup', () => { isAdjustingLyricsVolume = false; });
+        document.addEventListener('touchend', () => { isAdjustingLyricsVolume = false; });
+    }
+    if (lpbVolumeBtn) lpbVolumeBtn.addEventListener('click', toggleMute);
     // 搜索输入框回车事件
     searchInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -1212,19 +1239,20 @@ document.addEventListener('DOMContentLoaded', () => {
     lyricsPanel.querySelector('.lpb-play').addEventListener('click', togglePlayPause);
     lyricsPanel.querySelector('.lpb-mode').addEventListener('click', cyclePlayMode);
 
-    // 歌词页进度条点击/拖动跳转
+    // 歌词页进度条点击/拖动跳转（含触屏）
     const lpbTrack = lyricsPanel.querySelector('.lpb-track');
     let lpbDragging = false;
     function seekFromLpb(e) {
-        if (!audio.duration) return;
-        const rect = lpbTrack.getBoundingClientRect();
-        const pos = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
-        audio.currentTime = pos * audio.duration;
+        const point = (e.touches && e.touches.length) ? e.touches[0] : e;
+        seekByClientX(point.clientX, lpbTrack);
     }
     lpbTrack.addEventListener('click', seekFromLpb);
     lpbTrack.addEventListener('mousedown', () => { lpbDragging = true; });
+    lpbTrack.addEventListener('touchstart', (e) => { lpbDragging = true; seekFromLpb(e); }, { passive: true });
+    lpbTrack.addEventListener('touchmove', (e) => { if (lpbDragging) seekFromLpb(e); }, { passive: true });
     document.addEventListener('mousemove', (e) => { if (lpbDragging) seekFromLpb(e); });
     document.addEventListener('mouseup', () => { lpbDragging = false; });
+    document.addEventListener('touchend', () => { lpbDragging = false; });
 
     // 音频播放/暂停事件：同步播放状态（旋转唱片、音浪指示）与歌词页播放按钮
     audio.addEventListener('play', () => {
@@ -1481,9 +1509,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     </button>
                     <span>${index + 1}</span>
                 </td>
-                <td class="col-title">${track.name || '未知歌曲'}</td>
-                <td class="col-artist">${artistNames}</td>
-                <td class="col-album">${albumName}</td>
+                <td class="col-title">${window.escapeHtml(track.name || '未知歌曲')}</td>
+                <td class="col-artist">${window.escapeHtml(artistNames)}</td>
+                <td class="col-album">${window.escapeHtml(albumName)}</td>
             `;
             
             // 添加播放按钮点击事件

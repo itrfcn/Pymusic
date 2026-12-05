@@ -1,7 +1,8 @@
-from flask import Blueprint, request, redirect, url_for, session, jsonify, current_app, render_template
+from flask import Blueprint, request, redirect, url_for, session, jsonify, current_app, render_template, Response
 from apps.tool.Mysql import Mysql
 from apps.tool.security import (hash_password, verify_password, is_login_locked,
                                 record_login_failure, clear_login_failures)
+from apps.tool.captcha import issue_captcha, check_captcha
 from functools import wraps
 from apps.music import get_songs_detail
 import re
@@ -84,6 +85,24 @@ def validate_user_input(username, password, confirm_password=None):
 
     return None
 
+
+def _captcha_from_request() -> str:
+    """从表单或 JSON 中取验证码输入。"""
+    if request.is_json:
+        data = request.get_json(silent=True) or {}
+        return str(data.get('captcha', '') or '').strip()
+    return request.form.get('captcha', '').strip()
+
+
+# 登录/注册页验证码图片（SVG）
+@user.route('/captcha')
+def captcha_image():
+    """返回自绘验证码；答案存在 session 里，一次性使用。"""
+    svg = issue_captcha()
+    response = Response(svg, mimetype='image/svg+xml')
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
+
 # 登录接口
 @user.route('/login', methods=['POST'])
 def login():
@@ -104,6 +123,11 @@ def login():
     if error:
         current_app.logger.info(f"登录验证失败 - 错误信息: {error}")
         return jsonify({'message': error}), 400
+
+    # 验证码校验（一次性、带时效）
+    if not check_captcha(_captcha_from_request()):
+        current_app.logger.info(f"登录验证码错误 - 用户名: '{username}'")
+        return jsonify({'message': '验证码错误或已过期，请刷新后重试'}), 400
 
     # 登录失败限速检查
     locked = is_login_locked(username)
@@ -178,6 +202,10 @@ def register():
     error = validate_user_input(username, password, confirm_password)
     if error:
         return jsonify({'message': error}), 400
+
+    # 验证码校验（一次性、带时效）
+    if not check_captcha(_captcha_from_request()):
+        return jsonify({'message': '验证码错误或已过期，请刷新后重试'}), 400
 
     try:
         with Mysql() as mysql:
@@ -491,8 +519,14 @@ def add_song_to_playlist(playlist_id):
             return jsonify({'message': '歌曲ID格式错误'}), 400
         
         with Mysql() as mysql:
+            # 权限以数据库为准，避免降权/封禁后旧 session 仍可越权
+            current_user = mysql.sql(
+                "SELECT is_admin FROM user WHERE id = %s AND deleted = 0 AND status = 0",
+                [user_id]
+            )
+            is_admin = bool(current_user and current_user[0].get('is_admin'))
+
             # 首先检查歌单是否存在，根据用户权限决定是否检查归属
-            is_admin = session.get('is_admin', 0)
             if is_admin:
                 # 管理员可以修改任意歌单
                 playlist = mysql.sql(
@@ -796,8 +830,15 @@ def delete_playlist(playlist_id):
         user_id = session.get('user_id')
         
         with Mysql() as mysql:
+            # 权限以数据库为准，避免降权/封禁后旧 session 仍可越权
+            current_user = mysql.sql(
+                "SELECT is_admin FROM user WHERE id = %s AND deleted = 0 AND status = 0",
+                [user_id]
+            )
+            is_admin = bool(current_user and current_user[0].get('is_admin'))
+
             # 首先检查歌单是否存在，根据用户权限决定是否检查归属
-            if session.get('is_admin'):
+            if is_admin:
                 # 管理员可以删除任意歌单
                 playlist = mysql.sql(
                     "SELECT id, name FROM playlist WHERE id = %s AND deleted=0",
@@ -816,7 +857,7 @@ def delete_playlist(playlist_id):
             playlist_name = playlist[0].get('name', '')
             
             # 使用逻辑删除代替物理删除
-            if session.get('is_admin'):
+            if is_admin:
                 # 管理员可以删除任意歌单
                 playlist_delete_result = mysql.sql(
                     "UPDATE playlist SET deleted=1 WHERE id = %s",
@@ -1196,6 +1237,8 @@ def update_password():
             
             if isinstance(result, tuple) and len(result) > 0 and result[0] is not None and result[0] > 0:
                 current_app.logger.info(f"用户 {user_id} 修改密码成功")
+                # 使旧会话立即失效，避免密码泄露后攻击者继续持有登录态
+                session.clear()
                 return jsonify({'message': '密码修改成功'}), 200
             else:
                 return jsonify({'message': '密码修改失败'}), 500

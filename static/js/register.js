@@ -22,6 +22,13 @@ function showToast(message, type = 'error') {
 
 // 页面加载完成后执行
 document.addEventListener('DOMContentLoaded', function () {
+    // --- 验证码：点击图片刷新 ---
+    const captchaImg = document.getElementById('captchaImg');
+    function refreshCaptcha() {
+        if (captchaImg) captchaImg.src = '/user/captcha?ts=' + Date.now();
+    }
+    if (captchaImg) captchaImg.addEventListener('click', refreshCaptcha);
+
     // --- 表单验证 ---
     const registerForm = document.getElementById('registerForm');
     registerForm.addEventListener('submit', function (e) {
@@ -63,6 +70,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 body: formData
             })
                     .then(response => {
+                        // 验证码是一次性的，无论结果如何都刷新一张
+                        refreshCaptcha();
                         // 检查响应类型
                         const contentType = response.headers.get('content-type');
                         if (contentType && contentType.includes('application/json')) {

@@ -4,21 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>音悦台 - 用户登录</title>
-    <icon rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon" sizes="32x32">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon" sizes="32x32">
     <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
 </head>
 <body>
-<!-- 音乐背景 -->
-<div class="music-bg"></div>
-
-<!-- 黑胶唱片 -->
-<div class="vinyl-container">
-    <div class="vinyl">
-        <div class="vinyl-texture"></div>
-    </div>
-</div>
-
 <!-- Toast 通知容器 -->
 <div class="toast-container" id="toastContainer"></div>
 
@@ -39,6 +29,13 @@
                 <input type="password" name="password" class="form-control" placeholder="请输入密码" autocomplete="off"
                        required>
                 <i class="fa fa-lock"></i>
+            </div>
+            <div class="form-group">
+                <div class="captcha-row">
+                    <input type="text" name="captcha" class="form-control" placeholder="请输入验证码" autocomplete="off"
+                           maxlength="4" required>
+                    <img class="captcha-img" id="captchaImg" src="/user/captcha" alt="验证码" title="看不清？点击刷新">
+                </div>
             </div>
             <button type="submit" class="btn btn-login">
                 <i class="fa fa-sign-in"></i> 登录

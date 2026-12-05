@@ -123,25 +123,28 @@ def analyze_website_visits(start_date=None, end_date=None):
         
         if not log_files:
             current_app.logger.warning(f"没有找到日志文件: {LOG_FILE_PATH}")
-            # 创建空的日志文件，确保下次有日志写入
-            with open(LOG_FILE_PATH, 'w', encoding='utf-8') as f:
-                f.write(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S,%f')[:-3]} [INFO] 日志文件已创建\n")
+            # 只读统计不应创建/改写日志文件，仅确保目录存在
+            os.makedirs(os.path.dirname(LOG_FILE_PATH) or '.', exist_ok=True)
             return {"total_visits": 0, "daily_visits": {}}
         
-        # 日志格式正则表达式 - 适配实际日志格式
-        log_pattern = re.compile(r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d{3} \[.*?\] \[.*?\] \[.*?\] \[.*?\] - .*')
-        
+        # 只统计防护扫描通过记录：每个非静态请求恰好一行，避免多记日志行导致访问量虚高
+        log_pattern = re.compile(
+            r'^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d{3} .*?防护扫描通过: .*')
+
         # 解析日志并统计访问量
         total_visits = 0
         daily_visits = defaultdict(int)
-        
+
         # 遍历所有日志文件
         for log_file_path in log_files:
             try:
                 with open(log_file_path, 'r', encoding='utf-8') as f:
                     log_lines = f.readlines()
-                
+
                 for line in log_lines:
+                    # 历史日志里静态资源带“静态豁免”标记，不算真实访问
+                    if '静态豁免' in line:
+                        continue
                     match = log_pattern.match(line.strip())
                     if match:
                         log_date = match.group(1).split(' ')[0]  # 获取日期部分
@@ -180,9 +183,8 @@ def analyze_visit_paths():
         
         if not log_files:
             current_app.logger.warning(f"没有找到日志文件: {LOG_FILE_PATH}")
-            # 创建空的日志文件，确保下次有日志写入
-            with open(LOG_FILE_PATH, 'w', encoding='utf-8') as f:
-                f.write(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S,%f')[:-3]} [INFO] 日志文件已创建\n")
+            # 只读统计不应创建/改写日志文件，仅确保目录存在
+            os.makedirs(os.path.dirname(LOG_FILE_PATH) or '.', exist_ok=True)
             return {}
         
         # 日志路径正则表达式 - 适配实际日志格式，使用更通用的方法
@@ -190,17 +192,24 @@ def analyze_visit_paths():
         
         # 统计访问路径
         path_counts = Counter()
-        
+
+        # 静态资源不算真实访问路径
+        static_prefixes = ('/static/', '/favicon')
+
         # 遍历所有日志文件
         for log_file_path in log_files:
             try:
                 with open(log_file_path, 'r', encoding='utf-8') as f:
                     log_lines = f.readlines()
-                
+
                 for line in log_lines:
+                    if '静态豁免' in line:
+                        continue
                     match = path_pattern.search(line.strip())
                     if match:
                         path = match.group(1)
+                        if path.startswith(static_prefixes):
+                            continue
                         path_counts[path] += 1
             except Exception as file_error:
                 current_app.logger.error(f"处理日志文件 {log_file_path} 失败: {str(file_error)}")
@@ -224,9 +233,8 @@ def analyze_user_ip_locations():
         
         if not log_files:
             current_app.logger.warning(f"没有找到日志文件: {LOG_FILE_PATH}")
-            # 创建空的日志文件，确保下次有日志写入
-            with open(LOG_FILE_PATH, 'w', encoding='utf-8') as f:
-                f.write(f"{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S,%f')[:-3]} [INFO] 日志文件已创建\n")
+            # 只读统计不应创建/改写日志文件，仅确保目录存在
+            os.makedirs(os.path.dirname(LOG_FILE_PATH) or '.', exist_ok=True)
             return {"total_ips": 0, "ip_counts": {}}
         
         # IP地址正则表达式 - 适配实际日志格式
@@ -234,14 +242,17 @@ def analyze_user_ip_locations():
         
         # 统计IP地址
         ip_counts = Counter()
-        
+
         # 遍历所有日志文件
         for log_file_path in log_files:
             try:
                 with open(log_file_path, 'r', encoding='utf-8') as f:
                     log_lines = f.readlines()
-                
+
                 for line in log_lines:
+                    # 静态资源请求不算真实访客
+                    if '静态豁免' in line:
+                        continue
                     match = ip_pattern.search(line.strip())
                     if match:
                         ip = match.group(1)
@@ -399,7 +410,7 @@ def get_dashboard_data():
         end_date = datetime.datetime.now().strftime('%Y-%m-%d')
         start_date = (datetime.datetime.now() - datetime.timedelta(days=7)).strftime('%Y-%m-%d')
         
-        # 并行获取所有数据
+        # 顺序获取所有分析数据
         user_growth = analyze_user_growth(start_date, end_date)
         website_visits = analyze_website_visits(start_date, end_date)
         visit_paths = analyze_visit_paths()

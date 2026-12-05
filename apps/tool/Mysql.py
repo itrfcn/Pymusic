@@ -5,7 +5,7 @@
 - 异常统一记录到应用日志后向上抛出，由调用方的 try/except 决定如何响应，
   不再静默吞掉（否则上层只能靠返回值猜错，排障困难）。
 - 返回值约定：
-  - select(): 查询结果（DictCursor.fetchall() -> tuple[dict]），查询失败抛异常。
+  - select(): 查询结果（DictCursor -> list[dict]），查询失败抛异常。
   - update(): (受影响行数, lastrowid)，执行失败抛异常（已回滚）。
   - sql():    按首条语句关键字分发到 select/update，不做大小写转换
               （转换会破坏 SQL 字符串字面量中的大小写）。
@@ -53,8 +53,8 @@ def _get_pool():
     return pool
 
 
-# SELECT/UPDATE 分发用：匹配语句首关键字
-_FIRST_KEYWORD = re.compile(r'^\s*(\w+)')
+# SELECT/UPDATE 分发用：匹配语句首关键字（跳过前导注释）
+_FIRST_KEYWORD = re.compile(r'^\s*(?:--[^\n]*\n|/\*.*?\*/\s*)*(\w+)', re.S)
 
 
 class Mysql:
@@ -94,11 +94,16 @@ class Mysql:
             raise
         finally:
             cursor.close()
+            # SELECT 也会开启事务，归还连接前回滚，避免连接池复用旧快照/长事务
+            try:
+                self.db.rollback()
+            except Exception:
+                logger.debug("只读查询回滚失败", exc_info=True)
 
     def sql(self, sql, param=(), limit=0):
         match = _FIRST_KEYWORD.match(sql)
         keyword = match.group(1).lower() if match else ''
-        if keyword == 'select':
+        if keyword in ('select', 'show', 'with'):
             return self.select(sql, param, limit)
         return self.update(sql, param)
 

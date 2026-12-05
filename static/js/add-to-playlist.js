@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const songName = songInfo.querySelector('h3')?.textContent || '未知歌曲';
         const artist = songInfo.querySelector('p')?.textContent || '未知歌手';
         const coverElement = songInfo.querySelector('img');
-        const coverUrl = coverElement ? coverElement.src : '/static/img/logo.png';
+        const coverUrl = coverElement ? coverElement.src : '/static/img/placeholder.svg';
 
         // 假设audio元素存储了当前歌曲ID
         const audioElement = document.getElementById('audio-player');

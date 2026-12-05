@@ -66,7 +66,7 @@
                 </button>
                 <div class="search-bar">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" placeholder="搜索">
+                    <input type="text" placeholder="搜索" aria-label="搜索音乐">
                 </div>
                 <div class="user-profile">
                     {% if session.get('username') %}
@@ -94,7 +94,7 @@
             <div class="player-row">
                 <div class="song-info">
                     <button class="cover-btn" id="cover-btn" title="查看歌词" type="button">
-                        <img src="/static/img/logo.png" alt="歌曲封面" id="player-cover">
+                        <img src="/static/img/placeholder.svg" alt="歌曲封面" id="player-cover">
                         <i class="cover-hint" aria-hidden="true"><span class="lyric-glyph">词</span></i>
                     </button>
                     <div class="song-details">

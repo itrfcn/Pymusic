@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import urllib.parse
 from hashlib import md5
@@ -22,12 +23,17 @@ MUSIC_LEVEL_MAP = {
     'jyeffect': "高清环绕声",
     'jymaster': "超清母带"
 }
+# 只有已安装 Brotli 解码库时才声明 br，否则上游返回 br 压缩体无法被 requests 解压，
+# 表现为 HTTP 200 + 二进制乱码（易被误判为风控）
+_HAS_BROTLI = any(importlib.util.find_spec(name) for name in ('brotli', 'brotlicffi'))
+ACCEPT_ENCODING = 'gzip, deflate, br' if _HAS_BROTLI else 'gzip, deflate'
+
 # 基础请求头（包含两个请求头的共同字段）
 BASE_HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/2.10.2.200154',
     # 补充核心风控字段
     'Accept': 'application/json, text/plain, */*',
-    'Accept-Encoding': 'gzip, deflate, br',
+    'Accept-Encoding': ACCEPT_ENCODING,
     'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
     'Connection': 'keep-alive',
     'Origin': 'https://music.163.com',  # 适配跨域校验
@@ -118,8 +124,10 @@ def _parse_json_safe(resp, context: str) -> dict:
         return resp.json()
     except ValueError:
         body = (resp.text or '')[:200]
+        content_encoding = resp.headers.get('Content-Encoding', '')
+        hint = f'，Content-Encoding={content_encoding}（检查是否缺少对应解压库）' if content_encoding else ''
         current_app.logger.error(
-            f"{context}：上游响应不是有效JSON（疑似风控），status={resp.status_code}，body={body!r}")
+            f"{context}：上游响应不是有效JSON{hint}，status={resp.status_code}，body={body!r}")
         return {"code": 502, "message": "音乐平台接口暂时不可用，请稍后重试或在系统设置中配置Cookie"}
 
 
@@ -534,6 +542,8 @@ def hot_playlists():
         )
         resp.raise_for_status()
         data = _parse_json_safe(resp, "获取热门歌单")
+        if data.get('code') == 502:
+            return jsonify(data), 502
         playlists = data.get('result', {}).get('playlists') or data.get('playlists') or []
         return jsonify({
             "code": 200,

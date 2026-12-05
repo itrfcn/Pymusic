@@ -171,6 +171,7 @@ Pymusic/
 | FLASK_DEBUG | boolean | True | 是否启用调试模式 | True |
 | HOST | string | 0.0.0.0 | 服务器主机地址 | 0.0.0.0 |
 | PORT | integer | 5000 | 服务器端口 | 8080 |
+| ADMIN_PATH | string | /_mgr_5d8a2f | 管理后台访问路径前缀（隐藏入口） | /_my_admin_9x7k |
 | DB_HOST | string | localhost | 数据库主机地址 | 127.0.0.1 |
 | DB_PORT | integer | 3306 | 数据库端口 | 3306 |
 | DB_USER | string | root | 数据库用户名 | root |
@@ -188,7 +189,17 @@ Pymusic/
 | IP_RATE_LIMIT_API | integer | 300 | 普通动态接口每窗口最大请求数 | 300 |
 | IP_RATE_LIMIT_WINDOW | integer | 60 | 时间窗口（秒） | 60 |
 
-> 提示：部分运行参数（如音乐解析默认通道/方式）可在管理后台「系统设置」页配置，存于 `system_config` 表并优先于环境变量默认值。
+> 提示：部分运行参数（如音乐解析默认通道/方式、热门歌单来源）可在管理后台「系统设置」页配置，存于 `system_config` 表并优先于环境变量默认值。
+
+### 管理后台访问路径
+
+管理后台的入口由 `ADMIN_PATH` 环境变量控制（默认 `/_mgr_5d8a2f`）：
+
+- 后台页面：`http://你的域名/{ADMIN_PATH}/`（如 `/_mgr_5d8a2f/`）
+- 后台 API：`http://你的域名/{ADMIN_PATH}/users`、`/{ADMIN_PATH}/settings` 等
+- 用户侧的管理相关接口都挂在这个前缀下，网站前台没有指向后台的可见链接，属于隐藏入口
+
+**建议部署时改成只有你知道的随机值**（必须以 `/` 开头，例如 `/_my_admin_9x7k`），修改后重启服务生效。API 文档、日志和错误页都不会暴露该路径。
 
 ## 📝 API文档
 
